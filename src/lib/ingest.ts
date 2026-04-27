@@ -1,0 +1,693 @@
+import { readFile, readFileBytes, writeFile, listDirectory } from "@/commands/fs"
+import { streamChat } from "@/lib/llm-client"
+import type { LlmConfig } from "@/stores/cortex-store"
+import { useCortexStore } from "@/stores/cortex-store"
+import { useChatStore } from "@/stores/chat-store"
+import { useActivityStore } from "@/stores/activity-store"
+import { useReviewStore, type ReviewItem } from "@/stores/review-store"
+import { getFileName, normalizePath } from "@/lib/path-utils"
+import { checkIngestCache, saveIngestCache } from "@/lib/ingest-cache"
+import { syncPageAfterIngest } from "@/lib/db-sync"
+
+function getMimeType(fileName: string): string {
+  const ext = fileName.split('.').pop()?.toLowerCase() || ''
+  const map: Record<string, string> = {
+    'png': 'image/png', 'jpg': 'image/jpeg', 'jpeg': 'image/jpeg',
+    'webp': 'image/webp', 'gif': 'image/gif'
+  }
+  return map[ext] || 'application/octet-stream'
+}
+
+async function getBase64FromBytes(bytes: Uint8Array, mimeType: string): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const blob = new Blob([bytes], { type: mimeType })
+    const reader = new FileReader()
+    reader.onload = () => resolve(reader.result as string)
+    reader.onerror = reject
+    reader.readAsDataURL(blob)
+  })
+}
+
+const FILE_BLOCK_REGEX = /---FILE:\s*([^\n-]+?)\s*---\n([\s\S]*?)---END FILE---/g
+
+export const LANGUAGE_RULE = "## Language Rule\n- ALWAYS match the language of the source document. If the source is in Chinese, write in Chinese. If in English, write in English. Cortex page titles, content, and descriptions should all be in the same language as the source material."
+
+/**
+ * Auto-ingest: reads source → LLM analyzes → LLM writes Cortex pages, all in one go.
+ * Used when importing new files.
+ */
+export async function autoIngest(
+  projectPath: string,
+  sourcePath: string,
+  llmConfig: LlmConfig,
+  signal?: AbortSignal,
+): Promise<string[]> {
+  const pp = normalizePath(projectPath)
+  const sp = normalizePath(sourcePath)
+  const activity = useActivityStore.getState()
+  const fileName = getFileName(sp)
+  const activityId = activity.addItem({
+    type: "ingest",
+    title: fileName,
+    status: "running",
+    detail: "Reading source...",
+    filesWritten: [],
+  })
+
+  const isImage = /\.(png|jpg|jpeg|webp|gif)$/i.test(fileName)
+  let sourceContent = ""
+  let imageDataUrl: string | undefined
+
+  if (isImage) {
+    try {
+      const bytes = await readFileBytes(sp)
+      imageDataUrl = await getBase64FromBytes(bytes, getMimeType(fileName))
+      sourceContent = "[Image File]"
+    } catch {
+      sourceContent = "[Failed to read image bytes]"
+    }
+  } else {
+    sourceContent = await tryReadFile(sp)
+  }
+
+  const [schema, purpose, index, overview] = await Promise.all([
+    tryReadFile(`${pp}/schema.md`),
+    tryReadFile(`${pp}/purpose.md`),
+    tryReadFile(`${pp}/cortex/index.md`),
+    tryReadFile(`${pp}/cortex/overview.md`),
+  ])
+
+  // ── Cache check: skip re-ingest if source content hasn't changed ──
+  const cachedFiles = await checkIngestCache(pp, fileName, sourceContent + (imageDataUrl ? imageDataUrl.length : ""))
+  if (cachedFiles !== null) {
+    activity.updateItem(activityId, {
+      status: "done",
+      detail: `Skipped (unchanged) — ${cachedFiles.length} files from previous ingest`,
+      filesWritten: cachedFiles,
+    })
+    return cachedFiles
+  }
+
+  const truncatedContent = sourceContent.length > 50000
+    ? sourceContent.slice(0, 50000) + "\n\n[...truncated...]"
+    : sourceContent
+
+  // ── Step 1: Analysis ──────────────────────────────────────────
+  // LLM reads the source and produces a structured analysis:
+  // key entities, concepts, main arguments, connections to existing Cortex, contradictions
+  activity.updateItem(activityId, { detail: "Step 1/2: Analyzing source..." })
+
+  let analysis = ""
+
+  await streamChat(
+    llmConfig,
+    [
+      { role: "system", content: buildAnalysisPrompt(purpose, index) },
+      { 
+        role: "user", 
+        content: `Analyze this source document/image:\n\n**File:** ${fileName}\n\n---\n\n${isImage ? "Please look at the attached image and describe its contents, concepts, and relationships in detail." : truncatedContent}`,
+        ...(imageDataUrl ? { images: [imageDataUrl] } : {})
+      },
+    ],
+    {
+      onToken: (token) => { analysis += token },
+      onDone: () => {},
+      onError: (err) => {
+        activity.updateItem(activityId, { status: "error", detail: `Analysis failed: ${err.message}` })
+      },
+    },
+    signal,
+  )
+
+  if (useActivityStore.getState().items.find((i) => i.id === activityId)?.status === "error") {
+    return []
+  }
+
+  // ── Step 2: Generation ────────────────────────────────────────
+  // LLM takes the analysis as context and produces Cortex files + review items
+  activity.updateItem(activityId, { detail: "Step 2/2: Generating Cortex pages..." })
+
+  let generation = ""
+
+  await streamChat(
+    llmConfig,
+    [
+      { role: "system", content: buildGenerationPrompt(schema, purpose, index, fileName, overview) },
+      {
+        role: "user",
+        content: [
+          `Based on the following analysis of **${fileName}**, generate the Cortex files.`,
+          "",
+          "## Source Analysis",
+          "",
+          analysis,
+          "",
+          "## Original Source Content",
+          "",
+          isImage ? "[Image Content Attached]" : truncatedContent,
+        ].join("\n"),
+        ...(imageDataUrl ? { images: [imageDataUrl] } : {})
+      },
+    ],
+    {
+      onToken: (token) => { generation += token },
+      onDone: () => {},
+      onError: (err) => {
+        activity.updateItem(activityId, { status: "error", detail: `Generation failed: ${err.message}` })
+      },
+    },
+    signal,
+  )
+
+  if (useActivityStore.getState().items.find((i) => i.id === activityId)?.status === "error") {
+    return []
+  }
+
+  // ── Step 3: Write files ───────────────────────────────────────
+  activity.updateItem(activityId, { detail: "Writing files..." })
+  const writtenPaths = await writeFileBlocks(pp, generation)
+
+  // Ensure source summary page exists (LLM may not have generated it correctly)
+  const sourceBaseName = fileName.replace(/\.[^.]+$/, "")
+  const sourceSummaryPath = `cortex/sources/${sourceBaseName}.md`
+  const sourceSummaryFullPath = `${pp}/${sourceSummaryPath}`
+  const hasSourceSummary = writtenPaths.some((p) => p.startsWith("cortex/sources/"))
+
+  if (!hasSourceSummary) {
+    const date = new Date().toISOString().slice(0, 10)
+    const fallbackContent = [
+      "---",
+      `type: source`,
+      `title: "Source: ${fileName}"`,
+      `created: ${date}`,
+      `updated: ${date}`,
+      `sources: ["${fileName}"]`,
+      `tags: []`,
+      `related: []`,
+      "---",
+      "",
+      `# Source: ${fileName}`,
+      "",
+      analysis ? analysis.slice(0, 3000) : "(Analysis not available)",
+      "",
+    ].join("\n")
+    try {
+      await writeFile(sourceSummaryFullPath, fallbackContent)
+      writtenPaths.push(sourceSummaryPath)
+    } catch {
+      // non-critical
+    }
+  }
+
+  if (writtenPaths.length > 0) {
+    try {
+      const tree = await listDirectory(pp)
+      useCortexStore.getState().setFileTree(tree)
+      useCortexStore.getState().bumpDataVersion()
+
+      // Sync written pages to database
+      await syncPageAfterIngest(pp, writtenPaths)
+    } catch {
+      // ignore
+    }
+  }
+
+  // ── Step 4: Parse review items ────────────────────────────────
+  const reviewItems = parseReviewBlocks(generation, sp)
+  if (reviewItems.length > 0) {
+    useReviewStore.getState().addItems(reviewItems)
+  }
+
+  // ── Step 5: Save to cache ───────────────────────────────────
+  if (writtenPaths.length > 0) {
+    await saveIngestCache(pp, fileName, sourceContent, writtenPaths)
+  }
+
+  const detail = writtenPaths.length > 0
+    ? `${writtenPaths.length} files written${reviewItems.length > 0 ? `, ${reviewItems.length} review item(s)` : ""}`
+    : "No files generated"
+
+  activity.updateItem(activityId, {
+    status: writtenPaths.length > 0 ? "done" : "error",
+    detail,
+    filesWritten: writtenPaths,
+  })
+
+  return writtenPaths
+}
+
+async function writeFileBlocks(projectPath: string, text: string): Promise<string[]> {
+  const writtenPaths: string[] = []
+  const matches = text.matchAll(FILE_BLOCK_REGEX)
+
+  for (const match of matches) {
+    const relativePath = match[1].trim()
+    const content = match[2]
+    if (!relativePath) continue
+
+    const fullPath = `${projectPath}/${relativePath}`
+    try {
+      if (relativePath === "cortex/log.md" || relativePath.endsWith("/log.md")) {
+        const existing = await tryReadFile(fullPath)
+        const appended = existing ? `${existing}\n\n${content.trim()}` : content.trim()
+        await writeFile(fullPath, appended)
+      } else {
+        await writeFile(fullPath, content)
+      }
+      writtenPaths.push(relativePath)
+    } catch (err) {
+      console.error(`Failed to write ${fullPath}:`, err)
+    }
+  }
+
+  return writtenPaths
+}
+
+const REVIEW_BLOCK_REGEX = /---REVIEW:\s*(\w[\w-]*)\s*\|\s*(.+?)\s*---\n([\s\S]*?)---END REVIEW---/g
+
+function parseReviewBlocks(
+  text: string,
+  sourcePath: string,
+): Omit<ReviewItem, "id" | "resolved" | "createdAt">[] {
+  const items: Omit<ReviewItem, "id" | "resolved" | "createdAt">[] = []
+  const matches = text.matchAll(REVIEW_BLOCK_REGEX)
+
+  for (const match of matches) {
+    const rawType = match[1].trim().toLowerCase()
+    const title = match[2].trim()
+    const body = match[3].trim()
+
+    const type = (
+      ["contradiction", "duplicate", "missing-page", "suggestion"].includes(rawType)
+        ? rawType
+        : "confirm"
+    ) as ReviewItem["type"]
+
+    // Parse OPTIONS line
+    const optionsMatch = body.match(/^OPTIONS:\s*(.+)$/m)
+    const options = optionsMatch
+      ? optionsMatch[1].split("|").map((o) => {
+          const label = o.trim()
+          return { label, action: label }
+        })
+      : [
+          { label: "Approve", action: "Approve" },
+          { label: "Skip", action: "Skip" },
+        ]
+
+    // Parse PAGES line
+    const pagesMatch = body.match(/^PAGES:\s*(.+)$/m)
+    const affectedPages = pagesMatch
+      ? pagesMatch[1].split(",").map((p) => p.trim())
+      : undefined
+
+    // Parse SEARCH line (optimized search queries for Deep Research)
+    const searchMatch = body.match(/^SEARCH:\s*(.+)$/m)
+    const searchQueries = searchMatch
+      ? searchMatch[1].split("|").map((q) => q.trim()).filter((q) => q.length > 0)
+      : undefined
+
+    // Description is the body minus OPTIONS, PAGES, and SEARCH lines
+    const description = body
+      .replace(/^OPTIONS:.*$/m, "")
+      .replace(/^PAGES:.*$/m, "")
+      .replace(/^SEARCH:.*$/m, "")
+      .trim()
+
+    items.push({
+      type,
+      title,
+      description,
+      sourcePath,
+      affectedPages,
+      searchQueries,
+      options,
+    })
+  }
+
+  return items
+}
+
+/**
+ * Step 1 prompt: AI reads the source and produces a structured analysis.
+ * This is the "discussion" step — the AI reasons about the source before writing Cortex pages.
+ */
+function buildAnalysisPrompt(purpose: string, index: string): string {
+  return [
+    "You are an expert research analyst. Read the source document and produce a structured analysis.",
+    "",
+    LANGUAGE_RULE,
+    "",
+    "Your analysis should cover:",
+    "",
+    "## Key Entities",
+    "List people, organizations, products, datasets, tools mentioned. For each:",
+    "- Name and type",
+    "- Role in the source (central vs. peripheral)",
+    "- Whether it likely already exists in the Cortex (check the index)",
+    "",
+    "## Key Concepts",
+    "List theories, methods, techniques, phenomena. For each:",
+    "- Name and brief definition",
+    "- Why it matters in this source",
+    "- Whether it likely already exists in the Cortex",
+    "",
+    "## Main Arguments & Findings",
+    "- What are the core claims or results?",
+    "- What evidence supports them?",
+    "- How strong is the evidence?",
+    "",
+    "## Connections to Existing Cortex",
+    "- What existing pages does this source relate to?",
+    "- Does it strengthen, challenge, or extend existing knowledge?",
+    "",
+    "## Contradictions & Tensions",
+    "- Does anything in this source conflict with existing Cortex content?",
+    "- Are there internal tensions or caveats?",
+    "",
+    "## Recommendations",
+    "- What Cortex pages should be created or updated?",
+    "- What should be emphasized vs. de-emphasized?",
+    "- Any open questions worth flagging for the user?",
+    "",
+    "Be thorough but concise. Focus on what's genuinely important.",
+    "",
+    purpose ? `## Cortex Purpose (for context)\n${purpose}` : "",
+    index ? `## Current Cortex Index (for checking existing content)\n${index}` : "",
+  ].filter(Boolean).join("\n")
+}
+
+/**
+ * Step 2 prompt: AI takes its own analysis and generates Cortex files + review items.
+ */
+function buildGenerationPrompt(schema: string, purpose: string, index: string, sourceFileName: string, overview?: string): string {
+  // Use original filename (without extension) as the source summary page name
+  const sourceBaseName = sourceFileName.replace(/\.[^.]+$/, "")
+
+  return [
+    "You are a Cortex maintainer. Based on the analysis provided, generate Cortex files.",
+    "",
+    LANGUAGE_RULE,
+    "",
+    `## IMPORTANT: Source File`,
+    `The original source file is: **${sourceFileName}**`,
+    `All Cortex pages generated from this source MUST include this filename in their frontmatter \`sources\` field.`,
+    "",
+    "## Output Format",
+    "",
+    "Output each Cortex file in this exact format:",
+    "",
+    "---FILE: cortex/sources/filename.md---",
+    "(complete file content with YAML frontmatter)",
+    "---END FILE---",
+    "",
+    "Generate:",
+    `1. A source summary page at **cortex/sources/${sourceBaseName}.md** (MUST use this exact path)`,
+    "2. Entity pages in cortex/entities/ for key entities identified in the analysis",
+    "3. Concept pages in cortex/concepts/ for key concepts identified in the analysis",
+    "4. An updated cortex/index.md — add new entries to existing categories, preserve all existing entries",
+    "5. A log entry for cortex/log.md (just the new entry to append, format: ## [YYYY-MM-DD] ingest | Title)",
+    "6. An updated cortex/overview.md — a high-level summary of what the entire Cortex covers, updated to reflect the newly ingested source. This should be a comprehensive 2-5 paragraph overview of ALL topics in the Cortex, not just the new source.",
+    "",
+    "## Frontmatter Rules (CRITICAL)",
+    "",
+    "Every page MUST have YAML frontmatter with these fields:",
+    "```yaml",
+    "---",
+    "type: source | entity | concept | comparison | query | synthesis",
+    "title: Human-readable title",
+    "created: YYYY-MM-DD",
+    "updated: YYYY-MM-DD",
+    "tags: []",
+    "related: []",
+    `sources: [\"${sourceFileName}\"]  # MUST contain the original source filename`,
+    "---",
+    "```",
+    "",
+    `The \`sources\` field MUST always contain "${sourceFileName}" — this links the Cortex page back to the original uploaded document.`,
+    "",
+    "Other rules:",
+    "- Use [[CortexLink]] syntax for cross-references between pages",
+    "- Use kebab-case filenames",
+    "- Follow the analysis recommendations on what to emphasize",
+    "- If the analysis found connections to existing pages, add cross-references",
+    "",
+    "## Review Items",
+    "",
+    "After the FILE blocks, output REVIEW blocks for anything that needs human judgment:",
+    "",
+    "---REVIEW: type | Title---",
+    "Description of what needs the user's attention.",
+    "OPTIONS: (see allowed options below)",
+    "PAGES: cortex/page1.md, cortex/page2.md",
+    "SEARCH: search query 1 | search query 2 | search query 3",
+    "---END REVIEW---",
+    "",
+    "Review types and when to use:",
+    "- contradiction: the analysis found conflicts with existing Cortex content",
+    "- duplicate: an entity/concept might already exist under a different name in the index",
+    "- missing-page: an important concept is referenced but has no dedicated page",
+    "- suggestion: ideas for further research, related sources to look for, or connections worth exploring",
+    "",
+    "## OPTIONS Rules (CRITICAL — only use these predefined options):",
+    "",
+    "For each review type, use ONLY these allowed OPTIONS:",
+    "",
+    "- contradiction: OPTIONS: Create Page | Skip",
+    "- duplicate: OPTIONS: Create Page | Skip",
+    "- missing-page: OPTIONS: Create Page | Skip",
+    "- suggestion: OPTIONS: Create Page | Skip",
+    "",
+    "The user also has a 'Deep Research' button (auto-added by the system) that triggers web search.",
+    "Do NOT invent custom option labels. Only use 'Create Page' and 'Skip'.",
+    "",
+    "IMPORTANT for suggestion and missing-page types:",
+    "- The SEARCH field must contain 2-3 web search queries optimized for finding relevant papers, articles, or documentation.",
+    "- These should be specific, keyword-rich queries suitable for a search engine — NOT titles or sentences.",
+    "- Example: for a suggestion about 'automated debt detection in AI-generated code', good SEARCH queries would be:",
+    "  SEARCH: automated technical debt detection AI generated code | software quality metrics LLM code generation | static analysis tools agentic software development",
+    "",
+    "Only create reviews for things that genuinely need human input. Don't create trivial reviews.",
+    "",
+    purpose ? `## Cortex Purpose\n${purpose}` : "",
+    schema ? `## Cortex Schema\n${schema}` : "",
+    index ? `## Current Cortex Index (preserve all existing entries, add new ones)\n${index}` : "",
+    overview ? `## Current Overview (update this to reflect the new source)\n${overview}` : "",
+  ].filter(Boolean).join("\n")
+}
+
+function getStore() {
+  return useChatStore.getState()
+}
+
+async function tryReadFile(path: string): Promise<string> {
+  try {
+    return await readFile(path)
+  } catch {
+    return ""
+  }
+}
+
+export async function startIngest(
+  projectPath: string,
+  sourcePath: string,
+  llmConfig: LlmConfig,
+  signal?: AbortSignal,
+): Promise<void> {
+  const pp = normalizePath(projectPath)
+  const sp = normalizePath(sourcePath)
+  const store = getStore()
+  store.setMode("ingest")
+  store.setIngestSource(sp)
+  store.clearMessages()
+  store.setStreaming(false)
+
+  const fileName = getFileName(sp)
+  const isImage = /\.(png|jpg|jpeg|webp|gif)$/i.test(fileName)
+  let sourceContent = ""
+  let imageDataUrl: string | undefined
+
+  if (isImage) {
+    try {
+      const bytes = await readFileBytes(sp)
+      imageDataUrl = await getBase64FromBytes(bytes, getMimeType(fileName))
+      sourceContent = "[Image File Attached]"
+    } catch {
+      sourceContent = "[Failed to read image bytes]"
+    }
+  } else {
+    sourceContent = await tryReadFile(sp)
+  }
+
+  const [schema, purpose, index] = await Promise.all([
+    tryReadFile(`${pp}/cortex/schema.md`),
+    tryReadFile(`${pp}/cortex/purpose.md`),
+    tryReadFile(`${pp}/cortex/index.md`),
+  ])
+
+  const systemPrompt = [
+    "You are a knowledgeable assistant helping to build a Cortex from source documents.",
+    "",
+    LANGUAGE_RULE,
+    "",
+    purpose ? `## Cortex Purpose\n${purpose}` : "",
+    schema ? `## Cortex Schema\n${schema}` : "",
+    index ? `## Current Cortex Index\n${index}` : "",
+  ]
+    .filter(Boolean)
+    .join("\n\n")
+
+  const userMessage = [
+    `I'm ingesting the following source file into my Cortex: **${fileName}**`,
+    "",
+    "Please read it carefully (or look at the attached image) and present the key takeaways, important concepts, and information that would be valuable to capture in the Cortex. Highlight anything that relates to the Cortex's purpose and schema.",
+    "",
+    "---",
+    `**File: ${fileName}**`,
+    "```",
+    sourceContent || "(empty file)",
+    "```",
+  ].join("\n")
+
+  // For visual consistency in the UI, we only store the text prompt
+  store.addMessage("user", userMessage)
+  store.setStreaming(true)
+
+  let accumulated = ""
+
+  await streamChat(
+    llmConfig,
+    [
+      { role: "system", content: systemPrompt },
+      { 
+         role: "user", 
+         content: userMessage,
+         ...(imageDataUrl ? { images: [imageDataUrl] } : {}) 
+      },
+    ],
+    {
+      onToken: (token) => {
+        accumulated += token
+        getStore().appendStreamToken(token)
+      },
+      onDone: () => {
+        getStore().finalizeStream(accumulated)
+      },
+      onError: (err) => {
+        getStore().finalizeStream(`Error during ingest: ${err.message}`)
+      },
+    },
+    signal,
+  )
+}
+
+export async function executeIngestWrites(
+  projectPath: string,
+  llmConfig: LlmConfig,
+  userGuidance?: string,
+  signal?: AbortSignal,
+): Promise<string[]> {
+  const pp = normalizePath(projectPath)
+  const store = getStore()
+
+  const [schema, index] = await Promise.all([
+    tryReadFile(`${pp}/cortex/schema.md`),
+    tryReadFile(`${pp}/cortex/index.md`),
+  ])
+
+  const conversationHistory = store.messages
+    .filter((m) => m.role !== "system")
+    .map((m) => ({ role: m.role as "user" | "assistant", content: m.content }))
+
+  const writePrompt = [
+    "Based on our discussion, please generate the Cortex files that should be created or updated.",
+    "",
+    userGuidance ? `Additional guidance: ${userGuidance}` : "",
+    "",
+    schema ? `## Cortex Schema\n${schema}` : "",
+    index ? `## Current Cortex Index\n${index}` : "",
+    "",
+    "Output ONLY the file contents in this exact format for each file:",
+    "```",
+    "---FILE: cortex/path/to/file.md---",
+    "(file content here)",
+    "---END FILE---",
+    "```",
+    "",
+    "For cortex/log.md, include a log entry to append. For all other files, output the complete file content.",
+    "Use relative paths from the project root (e.g., cortex/sources/topic.md).",
+    "Do not include any other text outside the FILE blocks.",
+  ]
+    .filter((line) => line !== undefined)
+    .join("\n")
+
+  conversationHistory.push({ role: "user", content: writePrompt })
+
+  store.addMessage("user", writePrompt)
+  store.setStreaming(true)
+
+  let accumulated = ""
+
+  const systemPrompt = [
+    "You are a Cortex generation assistant. Your task is to produce structured Cortex file contents.",
+    "",
+    LANGUAGE_RULE,
+    schema ? `## Cortex Schema\n${schema}` : "",
+  ]
+    .filter(Boolean)
+    .join("\n\n")
+
+  await streamChat(
+    llmConfig,
+    [{ role: "system", content: systemPrompt }, ...conversationHistory],
+    {
+      onToken: (token) => {
+        accumulated += token
+        getStore().appendStreamToken(token)
+      },
+      onDone: () => {
+        getStore().finalizeStream(accumulated)
+      },
+      onError: (err) => {
+        getStore().finalizeStream(`Error generating Cortex files: ${err.message}`)
+      },
+    },
+    signal,
+  )
+
+  const writtenPaths: string[] = []
+  const matches = accumulated.matchAll(FILE_BLOCK_REGEX)
+
+  for (const match of matches) {
+    const relativePath = match[1].trim()
+    const content = match[2]
+
+    if (!relativePath) continue
+
+    const fullPath = `${pp}/${relativePath}`
+
+    try {
+      if (relativePath === "cortex/log.md" || relativePath.endsWith("/log.md")) {
+        const existing = await tryReadFile(fullPath)
+        const appended = existing
+          ? `${existing}\n\n${content.trim()}`
+          : content.trim()
+        await writeFile(fullPath, appended)
+      } else {
+        await writeFile(fullPath, content)
+      }
+      writtenPaths.push(fullPath)
+    } catch (err) {
+      console.error(`Failed to write ${fullPath}:`, err)
+    }
+  }
+
+  if (writtenPaths.length > 0) {
+    const fileList = writtenPaths.map((p) => `- ${p}`).join("\n")
+    getStore().addMessage("system", `Files written to Cortex:\n${fileList}`)
+  } else {
+    getStore().addMessage("system", "No files were written. The LLM response did not contain valid FILE blocks.")
+  }
+
+  return writtenPaths
+}

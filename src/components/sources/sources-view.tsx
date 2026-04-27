@@ -1,0 +1,425 @@
+import { useState, useEffect, useCallback } from "react"
+import { open } from "@tauri-apps/plugin-dialog"
+import { Plus, FileText, RefreshCw, BookOpen, Trash2 } from "lucide-react"
+import { Button } from "@/components/ui/button"
+import { ScrollArea } from "@/components/ui/scroll-area"
+import { useCortexStore } from "@/stores/cortex-store"
+import { copyFile, listDirectory, readFile, writeFile, deleteFile, findRelatedCortexPages, preprocessFile } from "@/commands/fs"
+import type { FileNode } from "@/types/cortex"
+import { startIngest, autoIngest } from "@/lib/ingest"
+import { useTranslation } from "react-i18next"
+import { normalizePath, getFileName } from "@/lib/path-utils"
+import { VoiceRecorder } from "@/components/audio/voice-recorder"
+import { Mic } from "lucide-react"
+
+export function SourcesView() {
+  const { t } = useTranslation()
+  const project = useCortexStore((s) => s.project)
+  const selectedFile = useCortexStore((s) => s.selectedFile)
+  const setSelectedFile = useCortexStore((s) => s.setSelectedFile)
+  const setActiveView = useCortexStore((s) => s.setActiveView)
+  const setFileContent = useCortexStore((s) => s.setFileContent)
+  const setFileTree = useCortexStore((s) => s.setFileTree)
+  const setChatExpanded = useCortexStore((s) => s.setChatExpanded)
+  const llmConfig = useCortexStore((s) => s.llmConfig)
+  const [sources, setSources] = useState<FileNode[]>([])
+  const [importing, setImporting] = useState(false)
+  const [ingestingPath, setIngestingPath] = useState<string | null>(null)
+  const [showVoiceRecorder, setShowVoiceRecorder] = useState(false)
+
+  const loadSources = useCallback(async () => {
+    if (!project) return
+    const pp = normalizePath(project.path)
+    try {
+      const tree = await listDirectory(`${pp}/raw/sources`)
+      const files = flattenFiles(tree)
+      setSources(files)
+    } catch {
+      setSources([])
+    }
+  }, [project])
+
+  useEffect(() => {
+    loadSources()
+  }, [loadSources])
+
+  async function handleImport() {
+    if (!project) return
+
+    const selected = await open({
+      multiple: true,
+      title: "Import Source Files",
+      filters: [
+        {
+          name: "Documents",
+          extensions: [
+            "md", "mdx", "txt", "rtf", "pdf",
+            "html", "htm", "xml",
+            "doc", "docx", "xls", "xlsx", "ppt", "pptx",
+            "odt", "ods", "odp", "epub", "pages", "numbers", "key",
+          ],
+        },
+        {
+          name: "Data",
+          extensions: ["json", "jsonl", "csv", "tsv", "yaml", "yml", "ndjson"],
+        },
+        {
+          name: "Code",
+          extensions: [
+            "py", "js", "ts", "jsx", "tsx", "rs", "go", "java",
+            "c", "cpp", "h", "rb", "php", "swift", "sql", "sh",
+          ],
+        },
+        {
+          name: "Images",
+          extensions: ["png", "jpg", "jpeg", "gif", "webp", "svg", "bmp", "tiff", "avif", "heic"],
+        },
+        {
+          name: "Media",
+          extensions: ["mp4", "webm", "mov", "avi", "mkv", "mp3", "wav", "ogg", "flac", "m4a"],
+        },
+        { name: "All Files", extensions: ["*"] },
+      ],
+    })
+
+    if (!selected || selected.length === 0) return
+
+    setImporting(true)
+    const pp = normalizePath(project.path)
+    const paths = Array.isArray(selected) ? selected : [selected]
+
+    const importedPaths: string[] = []
+    for (const sourcePath of paths) {
+      const originalName = getFileName(sourcePath) || "unknown"
+      const destPath = await getUniqueDestPath(`${pp}/raw/sources`, originalName)
+      try {
+        await copyFile(sourcePath, destPath)
+        importedPaths.push(destPath)
+        // Pre-process file (extract text from PDF, etc.) for instant preview later
+        preprocessFile(destPath).catch(() => {})
+      } catch (err) {
+        console.error(`Failed to import ${originalName}:`, err)
+      }
+    }
+
+    setImporting(false)
+    await loadSources()
+
+    // Auto-ingest each imported file (runs in background, progress shown in activity panel)
+    if (llmConfig.apiKey || llmConfig.provider === "ollama" || llmConfig.provider === "opencode") {
+      for (const destPath of importedPaths) {
+        const name = getFileName(destPath)
+        autoIngest(pp, destPath, llmConfig).catch((err) =>
+          console.error(`Failed to auto-ingest ${name}:`, err)
+        )
+      }
+    }
+  }
+
+  async function handleOpenSource(node: FileNode) {
+    setActiveView("Cortex")
+    setSelectedFile(node.path)
+    try {
+      const content = await readFile(node.path)
+      setFileContent(content)
+    } catch (err) {
+      console.error("Failed to read source:", err)
+    }
+  }
+
+  async function handleDelete(node: FileNode) {
+    if (!project) return
+    const pp = normalizePath(project.path)
+    const fileName = node.name
+    const confirmed = window.confirm(
+      t("sources.deleteConfirm", { name: fileName })
+    )
+    if (!confirmed) return
+
+    try {
+      // Step 1: Find related Cortex pages before deleting
+      const relatedPages = await findRelatedCortexPages(pp, fileName)
+      const deletedSlugs = relatedPages.map((p) => {
+        const name = getFileName(p).replace(".md", "")
+        return name
+      }).filter(Boolean)
+
+      // Step 2: Delete the source file
+      await deleteFile(node.path)
+
+      // Step 3: Delete preprocessed cache
+      try {
+        await deleteFile(`${pp}/raw/sources/.cache/${fileName}.txt`)
+      } catch {
+        // cache file may not exist
+      }
+
+      // Step 4: Delete or update related Cortex pages
+      // If a page has multiple sources, only remove this filename from sources[]; don't delete the page
+      const actuallyDeleted: string[] = []
+      for (const pagePath of relatedPages) {
+        try {
+          const content = await readFile(pagePath)
+          // Parse sources from frontmatter
+          const sourcesMatch = content.match(/^sources:\s*\[([^\]]*)\]/m)
+          if (sourcesMatch) {
+            const sourcesList = sourcesMatch[1]
+              .split(",")
+              .map((s) => s.trim().replace(/["']/g, ""))
+              .filter((s) => s.length > 0)
+
+            if (sourcesList.length > 1) {
+              // Multiple sources — just remove this file from the list, keep the page
+              const updatedSources = sourcesList.filter(
+                (s) => s.toLowerCase() !== fileName.toLowerCase()
+              )
+              const updatedContent = content.replace(
+                /^sources:\s*\[([^\]]*)\]/m,
+                `sources: [${updatedSources.map((s) => `"${s}"`).join(", ")}]`
+              )
+              await writeFile(pagePath, updatedContent)
+              continue // Don't delete this page
+            }
+          }
+
+          // Single source or no sources field — delete the page
+          await deleteFile(pagePath)
+          actuallyDeleted.push(pagePath)
+        } catch (err) {
+          console.error(`Failed to process Cortex page ${pagePath}:`, err)
+        }
+      }
+
+      // Step 5: Clean index.md — remove entries for actually deleted pages only
+      const deletedPageSlugs = actuallyDeleted.map((p) => {
+        const name = getFileName(p).replace(".md", "")
+        return name
+      }).filter(Boolean)
+
+      if (deletedPageSlugs.length > 0) {
+        try {
+          const indexPath = `${pp}/cortex/index.md`
+          const indexContent = await readFile(indexPath)
+          const updatedIndex = indexContent
+            .split("\n")
+            .filter((line) => !deletedPageSlugs.some((slug) => line.toLowerCase().includes(slug.toLowerCase())))
+            .join("\n")
+          await writeFile(indexPath, updatedIndex)
+        } catch {
+          // non-critical
+        }
+      }
+
+      // Step 6: Clean [[CortexLinks]] to deleted pages from remaining Cortex files
+      if (deletedPageSlugs.length > 0) {
+        try {
+          const CortexTree = await listDirectory(`${pp}/cortex`)
+          const allMdFiles = flattenMdFiles(CortexTree)
+          for (const file of allMdFiles) {
+            try {
+              const content = await readFile(file.path)
+              let updated = content
+              for (const slug of deletedPageSlugs) {
+                const linkRegex = new RegExp(`\\[\\[${slug.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?:\\|([^\\]]+))?\\]\\]`, "gi")
+                updated = updated.replace(linkRegex, (_match, displayText) => displayText || slug)
+              }
+              if (updated !== content) {
+                await writeFile(file.path, updated)
+              }
+            } catch {
+              // skip
+            }
+          }
+        } catch {
+          // non-critical
+        }
+      }
+
+      // Step 7: Append deletion record to log.md
+      try {
+        const logPath = `${pp}/cortex/log.md`
+        const logContent = await readFile(logPath).catch(() => "# Cortex Log\n")
+        const date = new Date().toISOString().slice(0, 10)
+        const keptCount = relatedPages.length - actuallyDeleted.length
+        const logEntry = `\n## [${date}] delete | ${fileName}\n\nDeleted source file and ${actuallyDeleted.length} Cortex pages.${keptCount > 0 ? ` ${keptCount} shared pages kept (have other sources).` : ""}\n`
+        await writeFile(logPath, logContent.trimEnd() + logEntry)
+      } catch {
+        // non-critical
+      }
+
+      // Step 8: Refresh everything
+      await loadSources()
+      const tree = await listDirectory(pp)
+      setFileTree(tree)
+      useCortexStore.getState().bumpDataVersion()
+
+      // Clear selected file if it was the deleted one
+      if (selectedFile === node.path || actuallyDeleted.includes(selectedFile ?? "")) {
+        setSelectedFile(null)
+      }
+    } catch (err) {
+      console.error("Failed to delete source:", err)
+      window.alert(`Failed to delete: ${err}`)
+    }
+  }
+
+  async function handleIngest(node: FileNode) {
+    if (!project || ingestingPath) return
+    setIngestingPath(node.path)
+    try {
+      setChatExpanded(true)
+      setActiveView("Cortex")
+      await startIngest(normalizePath(project.path), node.path, llmConfig)
+    } catch (err) {
+      console.error("Failed to start ingest:", err)
+    } finally {
+      setIngestingPath(null)
+    }
+  }
+
+  return (
+    <div className="flex h-full flex-col">
+      <div className="flex items-center justify-between border-b px-4 py-3">
+        <h2 className="text-sm font-semibold">{t("sources.title")}</h2>
+        <div className="flex gap-1">
+          <Button variant="ghost" size="icon" onClick={() => setShowVoiceRecorder(!showVoiceRecorder)} title="Record Voice Memo">
+            <Mic className="h-4 w-4" />
+          </Button>
+          <Button variant="ghost" size="icon" onClick={loadSources} title="Refresh">
+            <RefreshCw className="h-4 w-4" />
+          </Button>
+          <Button size="sm" onClick={handleImport} disabled={importing}>
+            <Plus className="mr-1 h-4 w-4" />
+            {importing ? t("sources.importing") : t("sources.import")}
+          </Button>
+        </div>
+      </div>
+
+      {showVoiceRecorder && (
+        <div className="p-4 border-b">
+          <VoiceRecorder onComplete={() => { setShowVoiceRecorder(false); loadSources(); }} />
+        </div>
+      )}
+
+      <ScrollArea className="flex-1">
+        {sources.length === 0 ? (
+          <div className="flex flex-col items-center justify-center gap-3 p-8 text-center text-sm text-muted-foreground">
+            <p>{t("sources.noSources")}</p>
+            <p>{t("sources.importHint")}</p>
+            <Button variant="outline" size="sm" onClick={handleImport}>
+              <Plus className="mr-1 h-4 w-4" />
+              {t("sources.importFiles")}
+            </Button>
+          </div>
+        ) : (
+          <div className="p-2">
+            {sources.map((source) => (
+              <div
+                key={source.path}
+                className="flex w-full items-center gap-1 rounded-md px-1 py-1 text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
+              >
+                <button
+                  onClick={() => handleOpenSource(source)}
+                  className="flex flex-1 items-center gap-2 truncate px-2 py-1 text-left"
+                >
+                  <FileText className="h-4 w-4 shrink-0" />
+                  <span className="truncate">{source.name}</span>
+                </button>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="h-7 w-7 shrink-0"
+                  title={t("sources.ingest")}
+                  disabled={ingestingPath === source.path}
+                  onClick={() => handleIngest(source)}
+                >
+                  <BookOpen className="h-4 w-4" />
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="h-7 w-7 shrink-0 text-muted-foreground hover:text-destructive"
+                  title={t("sources.delete")}
+                  onClick={() => handleDelete(source)}
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </Button>
+              </div>
+            ))}
+          </div>
+        )}
+      </ScrollArea>
+
+      <div className="border-t px-4 py-2 text-xs text-muted-foreground">
+        {t("sources.sourceCount", { count: sources.length })}
+      </div>
+    </div>
+  )
+}
+
+/**
+ * Generate a unique destination path. If file already exists, adds date/counter suffix.
+ * "file.pdf" → "file.pdf" (first time)
+ * "file.pdf" → "file-20260406.pdf" (conflict)
+ * "file.pdf" → "file-20260406-2.pdf" (second conflict same day)
+ */
+async function getUniqueDestPath(dir: string, fileName: string): Promise<string> {
+  const basePath = `${dir}/${fileName}`
+
+  // Check if file exists by trying to read it
+  try {
+    await readFile(basePath)
+  } catch {
+    // File doesn't exist — use original name
+    return basePath
+  }
+
+  // File exists — add date suffix
+  const ext = fileName.includes(".") ? fileName.slice(fileName.lastIndexOf(".")) : ""
+  const nameWithoutExt = ext ? fileName.slice(0, -ext.length) : fileName
+  const date = new Date().toISOString().slice(0, 10).replace(/-/g, "")
+
+  const withDate = `${dir}/${nameWithoutExt}-${date}${ext}`
+  try {
+    await readFile(withDate)
+  } catch {
+    return withDate
+  }
+
+  // Date suffix also exists — add counter
+  for (let i = 2; i <= 99; i++) {
+    const withCounter = `${dir}/${nameWithoutExt}-${date}-${i}${ext}`
+    try {
+      await readFile(withCounter)
+    } catch {
+      return withCounter
+    }
+  }
+
+  // Shouldn't happen, but fallback
+  return `${dir}/${nameWithoutExt}-${date}-${Date.now()}${ext}`
+}
+
+function flattenFiles(nodes: FileNode[]): FileNode[] {
+  const files: FileNode[] = []
+  for (const node of nodes) {
+    if (node.is_dir && node.children) {
+      files.push(...flattenFiles(node.children))
+    } else if (!node.is_dir) {
+      files.push(node)
+    }
+  }
+  return files
+}
+
+function flattenMdFiles(nodes: FileNode[]): FileNode[] {
+  const files: FileNode[] = []
+  for (const node of nodes) {
+    if (node.is_dir && node.children) {
+      files.push(...flattenMdFiles(node.children))
+    } else if (!node.is_dir && node.name.endsWith(".md")) {
+      files.push(node)
+    }
+  }
+  return files
+}

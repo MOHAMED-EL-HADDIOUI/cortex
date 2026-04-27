@@ -1,0 +1,157 @@
+{
+  "app": {
+    "title": "Cortex V2.0",
+    "subtitle": "Build and maintain your personal knowledge base with local-first LLMs. Turn scattered documents into a structured, interlinked intelligence network."
+  },
+  "nav": {
+    "Cortex": "Cortex",
+    "sources": "Sources",
+    "search": "Search",
+    "graph": "Graph",
+    "lint": "Lint",
+    "review": "Review",
+    "settings": "Settings",
+    "switchProject": "Switch Project",
+    "semantic": "Semantic Search",
+    "canvas": "Canvas",
+    "focus": "Focus Timer",
+    "shortcuts": "Shortcuts",
+    "analytics": "Analytics",
+    "templates": "Templates",
+    "health": "Knowledge Health",
+    "digest": "Daily Digest",
+    "audit": "Audit Log",
+    "summarizer": "Summarizer",
+    "citations": "Citations",
+    "compare": "Compare",
+    "themes": "Themes",
+    "redaction": "Redaction",
+    "federatedSearch": "Federated Search",
+    "savedSearches": "Saved Searches",
+    "paperFinder": "Paper Finder",
+    "writingAssistant": "Writing Assistant",
+    "modelArena": "Model Arena",
+    "agentWorkflow": "Research Agent",
+    "mobile": "Mobile Sync",
+    "dashboard": "Dashboard",
+    "snippets": "Snippets",
+    "tableGen": "Table Builder",
+    "flashcards": "Flashcards",
+    "bookmarks": "Bookmarks",
+    "kanban": "Kanban Board",
+    "auditLog": "AI Audit Log",
+    "importData": "Import Vault"
+  },
+  "welcome": {
+    "newProject": "New Project",
+    "openProject": "Open Project",
+    "recentProjects": "Recent Projects",
+    "v02": "v0.2.0 Production Ready",
+    "features": {
+      "local": {
+        "title": "Local-First",
+        "desc": "Your data never leaves your machine. Privacy by design."
+      },
+      "ai": {
+        "title": "AI-Powered",
+        "desc": "Autonomous ingestion and entity extraction from any document."
+      },
+      "spatial": {
+        "title": "Spatial Canvas",
+        "desc": "Infinite whiteboard for visual thinking and document mapping."
+      },
+      "research": {
+        "title": "Deep Research",
+        "desc": "Multi-agent web research that synthesizes the internet."
+      }
+    }
+  },
+  "project": {
+    "createTitle": "Create New Cortex Project",
+    "name": "Project Name",
+    "namePlaceholder": "my-research-cortex",
+    "parentDir": "Parent Directory",
+    "template": "Template",
+    "cancel": "Cancel",
+    "create": "Create",
+    "creating": "Creating..."
+  },
+  "sources": {
+    "title": "Raw Sources",
+    "import": "Import",
+    "importing": "Importing...",
+    "noSources": "No sources yet",
+    "importHint": "Import documents to start building your knowledge base",
+    "importFiles": "Import Files",
+    "ingest": "Ingest",
+    "delete": "Delete source and related pages",
+    "deleteConfirm": "Delete \"{{name}}\" and its related pages?\n\nThis will:\n- Delete the source file\n- Delete pages generated from this source\n- Update index.md",
+    "sourceCount": "{{count}} source",
+    "sourceCount_plural": "{{count}} sources"
+  },
+  "chat": {
+    "placeholder": "Ask about your knowledge base...",
+    "ingestPlaceholder": "Discuss the source or ask follow-up questions...",
+    "saveToCortex": "Save to Cortex",
+    "saving": "Saving...",
+    "saved": "Saved!",
+    "writeToCortex": "Write to Cortex",
+    "emptyHint": "Ask a question or start an ingest to begin.",
+    "sources": "Sources"
+  },
+  "search": {
+    "title": "Search",
+    "placeholder": "Search pages...",
+    "noResults": "No results found",
+    "startSearching": "Type to search pages"
+  },
+  "lint": {
+    "title": "Lint",
+    "runLint": "Run Lint",
+    "running": "Running...",
+    "semantic": "Semantic (LLM)",
+    "allClear": "All clear — no issues found",
+    "orphan": "Orphan Page",
+    "brokenLink": "Broken Link",
+    "noOutlinks": "No Outbound Links",
+    "contradiction": "Contradiction",
+    "stale": "Stale Content",
+    "missingPage": "Missing Page",
+    "suggestion": "Suggestion"
+  },
+  "review": {
+    "title": "Review",
+    "clearResolved": "Clear resolved",
+    "allClear": "All clear — nothing to review"
+  },
+  "settings": {
+    "title": "Settings",
+    "llmProvider": "LLM Provider",
+    "provider": "Provider",
+    "apiKey": "API Key",
+    "apiKeyPlaceholder": "Enter your {{provider}} API key",
+    "model": "Model",
+    "customModel": "Or type a custom model name",
+    "ollamaUrl": "Ollama URL",
+    "customEndpoint": "API Endpoint (OpenAI-compatible)",
+    "customEndpointHint": "Any OpenAI-compatible API endpoint (e.g., LiteLLM, vLLM, LocalAI, Azure OpenAI)",
+    "customApiKey": "Enter API key (if required)",
+    "modelPlaceholder": "Enter model name",
+    "save": "Save Settings",
+    "saved": "Saved!",
+    "language": "Language",
+    "languageHint": "Interface language (content follows source material language)"
+  },
+  "preview": {
+    "selectFile": "Select a file to preview",
+    "notAvailable": "Preview not available for this file type"
+  },
+  "activity": {
+    "processing": "Processing: {{title}}",
+    "done": "Done: {{title}}",
+    "clearCompleted": "Clear completed"
+  },
+  "fileTree": {
+    "noProject": "No project open"
+  }
+}

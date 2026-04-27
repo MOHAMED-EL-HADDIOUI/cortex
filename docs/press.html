@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Press Kit | Cortex V2.0</title>
+    <link rel="stylesheet" href="style.css">
+    <style>
+        .asset-card { background: var(--card-bg); border: 1px solid var(--border); padding: 2rem; border-radius: 12px; text-align: center; margin-bottom: 2rem; }
+        .asset-card img { max-width: 100%; border-radius: 8px; margin-bottom: 1rem; border: 1px solid var(--border); }
+        .asset-card a { color: var(--primary); text-decoration: none; font-weight: bold; }
+        .brand-color { display: inline-block; width: 40px; height: 40px; border-radius: 8px; border: 1px solid var(--border); margin-right: 1rem; vertical-align: middle; }
+    </style>
+    <link rel="icon" type="image/png" href="logo.png">
+</head>
+<body>
+    <header>
+        <a href="index.html" class="logo"><img src="logo.png" width="28" height="28" style="border-radius:6px;"> Cortex<span>OS</span></a>
+        <nav class="nav-links">
+            <a href="index.html#features">Features</a>
+            <a href="documentation.html">Docs</a>
+            <a href="about.html">About</a>
+            <a href="roadmap.html">Roadmap</a>
+            <a href="changelog.html">Changelog</a>
+            <a href="press.html" class="active">Press Kit</a>
+        </nav>
+        <div class="nav-actions">
+            <a href="https://github.com/cortex/cortex" class="btn btn-outline">GitHub ☆</a>
+            <a href="https://github.com/cortex/cortex/releases" class="btn">Download</a>
+        </div>
+    </header>
+
+    <div class="container" style="max-width: 800px;">
+        <h1 class="text-center mb-4">Press Kit</h1>
+        <p class="text-center mb-8" style="color: #888;">Official assets, taglines, and branding guidelines for journalists, YouTubers, and writers.</p>
+
+        <h2>Brand Assets</h2>
+        <div class="grid">
+            <div class="asset-card">
+                <div style="background: #111; height: 150px; border-radius: 8px; margin-bottom: 1rem; display: flex; align-items: center; justify-content: center; font-size: 2rem; font-weight: 800;">
+                    <span style="color:#f1f1f1">Cortex</span><span style="color:#a855f7">OS</span>
+                </div>
+                <h4>Official Logo (Light/Dark)</h4>
+                <a href="#">Download SVG / PNG ZIP</a>
+            </div>
+            <div class="asset-card">
+                <div style="background: #111; height: 150px; border-radius: 8px; margin-bottom: 1rem; display: flex; align-items: center; justify-content: center; color: #888;">
+                    [ 3D Graph Screenshot ]
+                </div>
+                <h4>App Screenshots</h4>
+                <a href="#">Download High-Res ZIP</a>
+            </div>
+        </div>
+
+        <h2 class="mt-8">Approved Copy</h2>
+        <div class="card mb-4">
+            <h4 style="margin-top:0;">Short Tagline</h4>
+            <p style="color: #ccc;">"The AI OS that never phones home."</p>
+        </div>
+        <div class="card mb-4">
+            <h4 style="margin-top:0;">50-Word Description</h4>
+            <p style="color: #ccc;">Cortex is an enterprise-grade, offline-first intelligence environment built on Tauri and Rust. It combines military-grade AES-GCM vault encryption with local LLM inferencing, a 3D Knowledge Graph, and a robust productivity suite, allowing users to leverage bleeding-edge AI without sacrificing data sovereignty.</p>
+        </div>
+
+        <h2 class="mt-8">Brand Colors</h2>
+        <div class="card">
+            <div class="mb-4">
+                <span class="brand-color" style="background: #a855f7;"></span>
+                <span style="font-family: monospace;">Primary Neon Purple (HEX #A855F7)</span>
+            </div>
+            <div class="mb-4">
+                <span class="brand-color" style="background: #0f0f13;"></span>
+                <span style="font-family: monospace;">Deep Background Black (HEX #0F0F13)</span>
+            </div>
+            <div>
+                <span class="brand-color" style="background: #f1f1f1;"></span>
+                <span style="font-family: monospace;">Text White (HEX #F1F1F1)</span>
+            </div>
+        </div>
+
+        <h2 class="mt-8">Media Contact</h2>
+        <p style="color: #ccc;">For interview requests, podcast appearances, or extended product demos, please contact:</p>
+        <p><strong>Email:</strong> <a href="mailto:press@cortex.app" style="color: var(--primary);">press@cortex.app</a></p>
+    </div>
+
+    <footer style="margin-top: 0;">
+        <div class="footer-col">
+            <a href="index.html" class="logo mb-4"><img src="logo.png" width="28" height="28" style="border-radius:6px;"> Cortex<span>OS</span></a>
+            <p style="font-size: 0.9rem; max-width: 250px;">The open-source, local-first intelligence environment. Built with Rust and React.</p>
+        </div>
+        <div class="footer-col">
+            <h4>Product</h4>
+            <a href="index.html#features">Features</a>
+            <a href="roadmap.html">Roadmap</a>
+            <a href="changelog.html">Changelog</a>
+            <a href="https://github.com/cortex/cortex/releases">Download</a>
+        </div>
+        <div class="footer-col">
+            <h4>Resources</h4>
+            <a href="documentation.html">Documentation</a>
+            <a href="opensource.html">Open Source</a>
+            <a href="press.html">Press Kit</a>
+            <a href="about.html">About Us</a>
+        </div>
+        <div class="footer-col">
+            <h4>Community</h4>
+            <a href="https://github.com/cortex/cortex">GitHub</a>
+            <a href="https://github.com/sponsors/cortex">Sponsor</a>
+            <a href="#">Twitter / X</a>
+            <a href="#">Discord</a>
+        </div>
+    </footer>
+</body>
+</html>

@@ -1,0 +1,50 @@
+#!/bin/sh
+# Pre-commit hook for Cortex
+# Runs linting and type checking before allowing commits
+
+echo "🔍 Running pre-commit checks..."
+
+# Run ESLint
+echo "📝 Linting TypeScript..."
+npm run lint
+if [ $? -ne 0 ]; then
+  echo "❌ ESLint failed. Please fix linting errors before committing."
+  exit 1
+fi
+
+# Run TypeScript type check
+echo "🔧 Type checking..."
+npm run type-check
+if [ $? -ne 0 ]; then
+  echo "❌ TypeScript type check failed. Please fix type errors before committing."
+  exit 1
+fi
+
+# Run tests
+echo "🧪 Running tests..."
+npm run test:run
+if [ $? -ne 0 ]; then
+  echo "❌ Tests failed. Please fix failing tests before committing."
+  exit 1
+fi
+
+# Check Rust formatting
+echo "🦀 Checking Rust formatting..."
+cd src-tauri && cargo fmt --check
+if [ $? -ne 0 ]; then
+  echo "❌ Rust formatting check failed. Run 'cargo fmt' to fix."
+  exit 1
+fi
+cd ..
+
+# Run Clippy
+echo "🦀 Running Clippy..."
+cd src-tauri && cargo clippy -- -D warnings
+if [ $? -ne 0 ]; then
+  echo "❌ Clippy found issues. Please fix them before committing."
+  exit 1
+fi
+cd ..
+
+echo "✅ All pre-commit checks passed!"
+exit 0

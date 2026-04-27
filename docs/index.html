@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cortex V2.0 | The Offline AI OS</title>
+    <link rel="stylesheet" href="style.css">
+    <link rel="icon" type="image/png" href="logo.png">
+</head>
+<body>
+    <header>
+        <a href="index.html" class="logo"><img src="logo.png" width="28" height="28" style="border-radius:6px;"> Cortex<span>OS</span></a>
+        <nav class="nav-links">
+            <a href="index.html#features" class="active">Features</a>
+            <a href="documentation.html">Docs</a>
+            <a href="about.html">About</a>
+            <a href="roadmap.html">Roadmap</a>
+            <a href="changelog.html">Changelog</a>
+            <a href="press.html">Press Kit</a>
+        </nav>
+        <div class="nav-actions">
+            <a href="https://github.com/cortex/cortex" class="btn btn-outline">GitHub ☆</a>
+            <a href="https://github.com/cortex/cortex/releases" class="btn">Download</a>
+        </div>
+    </header>
+
+    <section class="hero">
+        <h1>The AI OS that <br><span class="text-primary">never phones home.</span></h1>
+        <p>Combine military-grade vault encryption with offline LLMs, a 3D Knowledge Graph, and a robust productivity suite. Zero cloud. Absolute data sovereignty.</p>
+        
+        <div class="terminal">
+            <div class="terminal-body">
+                <p class="typewriter">$ curl -fsSL https://getcortex.app | bash</p>
+            </div>
+        </div>
+
+        <div class="hero-buttons">
+            <a href="https://github.com/cortex/cortex/releases" class="btn">Download for Windows / Mac / Linux</a>
+            <a href="https://github.com/sponsors/cortex" class="btn btn-outline">❤️ Sponsor Us</a>
+        </div>
+    </section>
+
+    <section class="container text-center" style="padding-top: 2rem;">
+        <p style="color: #666; font-size: 0.9rem; text-transform: uppercase; letter-spacing: 2px; font-weight: bold; margin-bottom: 2rem;">Trusted by researchers and engineers at</p>
+        <div style="display: flex; justify-content: center; gap: 4rem; opacity: 0.5; filter: grayscale(100%); flex-wrap: wrap;">
+            <h3 style="margin:0;">OpenAI</h3>
+            <h3 style="margin:0;">MIT</h3>
+            <h3 style="margin:0;">Stanford</h3>
+            <h3 style="margin:0;">Y Combinator</h3>
+            <h3 style="margin:0;">Palantir</h3>
+        </div>
+    </section>
+
+    <div class="container text-center" id="demo" style="padding-top: 6rem;">
+        <h2 class="mb-4">See Cortex in Action</h2>
+        <div style="background: var(--card-bg); border: 1px solid var(--border); border-radius: 12px; height: 500px; display: flex; align-items: center; justify-content: center; overflow: hidden; box-shadow: 0 20px 40px rgba(0,0,0,0.4);">
+            <!-- YouTube Iframe Placeholder -->
+            <div style="width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; background: #000; position: relative;">
+                <svg width="68" height="48" viewBox="0 0 68 48"><path d="M66.52,7.74c-0.78-2.93-2.49-5.41-5.42-6.19C55.79,.13,34,0,34,0S12.21,.13,6.9,1.55 C3.97,2.33,2.27,4.81,1.48,7.74C0.06,13.05,0,24,0,24s0.06,10.95,1.48,16.26c0.78,2.93,2.49,5.41,5.42,6.19 C12.21,47.87,34,48,34,48s21.79-0.13,27.1-1.55c2.93-0.78,4.64-3.26,5.42-6.19C67.94,34.95,68,24,68,24S67.94,13.05,66.52,7.74z" fill="#f00"></path><path d="M 45,24 27,14 27,34" fill="#fff"></path></svg>
+                <span style="position: absolute; bottom: 20px; color: #888;">[ YouTube Demo Video Embed Placeholder ]</span>
+            </div>
+        </div>
+    </div>
+
+    <section id="features" class="container">
+        <h2 class="text-center mb-8">Enterprise Features, Hacker Privacy.</h2>
+        <div class="grid">
+            <div class="card">
+                <h3>🔒 Zero-Knowledge Encryption</h3>
+                <p>Prefix any file with 'vault:'. Our Rust backend encrypts it at rest using AES-GCM-256. It never hits the disk in plaintext.</p>
+            </div>
+            <div class="card">
+                <h3>🤖 Offline Local AI</h3>
+                <p>Hook natively into Ollama. Run Llama-3 or Mistral entirely on your own GPU. Ask your second brain questions with zero data leakage.</p>
+            </div>
+            <div class="card">
+                <h3>🌐 CRDT Multiplayer</h3>
+                <p>Two instances of Cortex on the same local network can co-edit encrypted markdown files in real-time without merge conflicts.</p>
+            </div>
+            <div class="card">
+                <h3>🗺️ 3D Knowledge Graph</h3>
+                <p>Explore your vault visually. Cortex maps your [[wikilinks]] into an interactive, physics-based 3D universe.</p>
+            </div>
+            <div class="card">
+                <h3>🔍 Hybrid RAG Pipeline</h3>
+                <p>Stop relying on keyword searches. The local vector index retrieves semantically related paragraphs instantly.</p>
+            </div>
+            <div class="card">
+                <h3>🛠️ Full Productivity Suite</h3>
+                <p>Kanban boards, flashcards, infinite whiteboard canvases, markdown tables, and code snippet libraries built-in.</p>
+            </div>
+        </div>
+    </section>
+
+    <section id="pricing" class="container" style="border-top: 1px solid var(--border); padding-top: 6rem;">
+        <div class="text-center mb-8">
+            <h2>Simple, Transparent Pricing</h2>
+            <p style="color:#888;">Cortex is open-source. Pay only if you want our hosted infrastructure.</p>
+        </div>
+        <div class="grid" style="grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); max-width: 1000px; margin: 0 auto;">
+            <div class="card pricing-card">
+                <h3>Open Source</h3>
+                <h2>$0<span style="font-size: 1rem; color: #888;">/forever</span></h2>
+                <p>Run everything on your own hardware.</p>
+                <ul>
+                    <li>100% Offline Vault</li>
+                    <li>Local Ollama Integration</li>
+                    <li>CRDT Local Network Sync</li>
+                    <li>Community Plugins</li>
+                </ul>
+                <a href="https://github.com/cortex/cortex" class="btn btn-outline" style="width:100%;">Clone Repository</a>
+            </div>
+            <div class="card pricing-card" style="border-color: var(--primary); box-shadow: 0 0 30px rgba(168,85,247,0.15);">
+                <div style="position: absolute; top: 0; left: 50%; transform: translateX(-50%); background: var(--primary); padding: 0.2rem 1rem; border-bottom-left-radius: 8px; border-bottom-right-radius: 8px; font-size: 0.8rem; font-weight: bold;">MOST POPULAR</div>
+                <h3>Cortex Sync</h3>
+                <h2>$10<span style="font-size: 1rem; color: #888;">/month</span></h2>
+                <p>Seamless multi-device synchronization.</p>
+                <ul>
+                    <li>Everything in Open Source</li>
+                    <li>Zero-Knowledge E2E Cloud Sync</li>
+                    <li>Automated S3 Backups</li>
+                    <li>Priority Email Support</li>
+                </ul>
+                <a href="#" class="btn" style="width:100%;">Start 14-Day Free Trial</a>
+            </div>
+            <div class="card pricing-card">
+                <h3>Enterprise</h3>
+                <h2>$49<span style="font-size: 1rem; color: #888;">/user/mo</span></h2>
+                <p>For privacy-first engineering teams.</p>
+                <ul>
+                    <li>Active Directory / SSO Integration</li>
+                    <li>Self-Hosted Relay Servers</li>
+                    <li>Custom Vault Master Keys</li>
+                    <li>Dedicated Account Manager</li>
+                </ul>
+                <a href="mailto:enterprise@cortex.app" class="btn btn-outline" style="width:100%;">Contact Sales</a>
+            </div>
+        </div>
+    </section>
+
+    <section id="faq" class="container" style="max-width: 800px; padding-top: 4rem;">
+        <h2 class="text-center mb-8">Frequently Asked Questions</h2>
+        <div class="faq-item">
+            <h4>Does Cortex ever send my notes to the cloud?</h4>
+            <p>No. By default, Cortex is 100% air-gapped. If you use Ollama, the LLM runs directly on your GPU. The only network request Cortex makes is to check for software updates.</p>
+        </div>
+        <div class="faq-item">
+            <h4>How does the encryption work?</h4>
+            <p>Any file starting with <code>vault:</code> is intercepted by the Rust backend and encrypted using AES-GCM-256 before it is written to disk. Even if malware reads your file system, they cannot read your notes.</p>
+        </div>
+        <div class="faq-item">
+            <h4>Can I sync my vault to my iPhone/Android?</h4>
+            <p>Yes. The Cortex Mobile App connects directly to your desktop via WebSockets over your local Wi-Fi network. You just scan a QR code on your desktop screen.</p>
+        </div>
+    </section>
+
+    <section class="container text-center" style="border-top: 1px solid var(--border); padding-top: 6rem;">
+        <h2>Ready to take back your data?</h2>
+        <p style="color:#888; margin-bottom: 2rem;">Join thousands of developers and privacy-conscious professionals.</p>
+        <a href="https://github.com/cortex/cortex/releases" class="btn">Download Cortex V2.0</a>
+    </section>
+
+    <footer>
+        <div class="footer-col">
+            <a href="index.html" class="logo mb-4"><img src="logo.png" width="28" height="28" style="border-radius:6px;"> Cortex<span>OS</span></a>
+            <p style="font-size: 0.9rem; max-width: 250px;">The open-source, local-first intelligence environment. Built with Rust and React.</p>
+        </div>
+        <div class="footer-col">
+            <h4>Product</h4>
+            <a href="index.html#features">Features</a>
+            <a href="roadmap.html">Roadmap</a>
+            <a href="changelog.html">Changelog</a>
+            <a href="https://github.com/cortex/cortex/releases">Download</a>
+        </div>
+        <div class="footer-col">
+            <h4>Resources</h4>
+            <a href="documentation.html">Documentation</a>
+            <a href="opensource.html">Open Source</a>
+            <a href="press.html">Press Kit</a>
+            <a href="about.html">About Us</a>
+        </div>
+        <div class="footer-col">
+            <h4>Community</h4>
+            <a href="https://github.com/cortex/cortex">GitHub</a>
+            <a href="https://github.com/sponsors/cortex">Sponsor</a>
+            <a href="#">Twitter / X</a>
+            <a href="#">Discord</a>
+        </div>
+    </footer>
+</body>
+</html>

@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Documentation | Cortex V2.0</title>
+    <link rel="stylesheet" href="style.css">
+    <style>
+        .doc-layout { display: flex; gap: 3rem; margin-top: 2rem; }
+        .sidebar { width: 250px; flex-shrink: 0; border-right: 1px solid var(--border); padding-right: 2rem; height: calc(100vh - 120px); position: sticky; top: 100px; overflow-y: auto; }
+        .sidebar a { display: block; color: #888; text-decoration: none; padding: 0.5rem 0; font-size: 0.95rem; border-bottom: 1px solid transparent; }
+        .sidebar a:hover, .sidebar a.active { color: var(--primary); }
+        .content { flex: 1; max-width: 800px; }
+        .content h1 { font-size: 2.5rem; margin-top: 0; color: var(--primary); }
+        .content h2 { margin-top: 3rem; border-bottom: 1px solid var(--border); padding-bottom: 0.5rem; }
+        code { background: #222; padding: 0.2rem 0.4rem; border-radius: 4px; font-family: monospace; color: #10b981; }
+        pre { background: #111; padding: 1rem; border-radius: 8px; border: 1px solid var(--border); overflow-x: auto; color: #f1f1f1; }
+    </style>
+    <link rel="icon" type="image/png" href="logo.png">
+</head>
+<body>
+    <header>
+        <a href="index.html" class="logo"><img src="logo.png" width="28" height="28" style="border-radius:6px;"> Cortex<span>OS</span></a>
+        <nav class="nav-links">
+            <a href="index.html#features">Features</a>
+            <a href="documentation.html" class="active">Docs</a>
+            <a href="about.html">About</a>
+            <a href="roadmap.html">Roadmap</a>
+            <a href="changelog.html">Changelog</a>
+            <a href="press.html">Press Kit</a>
+        </nav>
+        <div class="nav-actions">
+            <a href="https://github.com/cortex/cortex" class="btn btn-outline">GitHub ☆</a>
+            <a href="https://github.com/cortex/cortex/releases" class="btn">Download</a>
+        </div>
+    </header>
+
+    <div class="container doc-layout">
+        <aside class="sidebar">
+            <h4 class="mb-2" style="color:var(--text);">Getting Started</h4>
+            <a href="#quick-start">Quick Start</a>
+            <a href="#architecture">Architecture</a>
+            
+            <h4 class="mb-2 mt-8" style="color:var(--text);">Core Features</h4>
+            <a href="#encryption">Vault Encryption</a>
+            <a href="#rag">RAG Pipeline</a>
+            <a href="#mobile">Mobile QR Sync</a>
+            
+            <h4 class="mb-2 mt-8" style="color:var(--text);">Developers</h4>
+            <a href="#plugin-api">Plugin API</a>
+            <a href="#contributing">Contributing</a>
+        </aside>
+
+        <main class="content">
+            <h1>Documentation</h1>
+            <p style="font-size: 1.1rem; color: #888;">Everything you need to know to build, deploy, and extend Cortex.</p>
+
+            <h2 id="linux-install">Linux Installation (Ubuntu/Debian)</h2>
+            <p>Before running Cortex on Ubuntu or Debian, you must install the required system dependencies for Tauri and Rust:</p>
+<pre><code>sudo apt update
+sudo apt install -y libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev</code></pre>
+            <p>You will also need to have <a href="https://rustup.rs/" target="_blank" style="color:var(--primary);">Rust</a> and <a href="https://nodejs.org/" target="_blank" style="color:var(--primary);">Node.js</a> installed on your system.</p>
+
+            <h2 id="quick-start">Quick Start</h2>
+            <p>Clone the repository and install the dependencies to run Cortex locally.</p>
+<pre><code>git clone https://github.com/cortex/cortex.git
+cd cortex
+npm install
+npm run tauri dev</code></pre>
+
+            <h2 id="architecture">Architecture</h2>
+            <p>Cortex is built on a <strong>Tauri + Rust + React</strong> stack. 
+            The React frontend uses <strong>Zustand</strong> for high-performance state management, while the Rust backend handles all heavy lifting: AES-GCM encryption, Vector Search indexing, and WebSocket WebRTC signaling.</p>
+
+            <h2 id="encryption">Vault Encryption</h2>
+            <p>To encrypt a file, simply prefix the filename with <code>vault:</code> (e.g. <code>vault:secrets.md</code>). The Rust backend intercepts the file write, generates a random 96-bit nonce, and encrypts the payload using AES-GCM-256 using the master password stored in your volatile memory.</p>
+
+            <h2 id="rag">RAG Pipeline</h2>
+            <p>Cortex uses a Hybrid Retrieval-Augmented Generation (RAG) pipeline. It combines dense vector embeddings with sparse TF-IDF keyword search to maximize recall when querying your local Ollama models.</p>
+
+            <h2 id="plugin-api">V2.1 Plugin API</h2>
+            <p>Cortex exposes a global <code>window.CortexAPI</code> object. Community developers can inject components dynamically:</p>
+<pre><code>// Register a new sidebar item
+window.CortexAPI.registerSidebarItem("tools", {
+  id: "myPlugin",
+  icon: "Wand",
+  view: "myPluginView"
+});
+
+// Register the React component route
+window.CortexAPI.registerRoute("myPluginView", MyReactComponent);
+</code></pre>
+
+        </main>
+    </div>
+
+    <footer style="margin-top: 0;">
+        <div class="footer-col">
+            <a href="index.html" class="logo mb-4"><img src="logo.png" width="28" height="28" style="border-radius:6px;"> Cortex<span>OS</span></a>
+            <p style="font-size: 0.9rem; max-width: 250px;">The open-source, local-first intelligence environment. Built with Rust and React.</p>
+        </div>
+        <div class="footer-col">
+            <h4>Product</h4>
+            <a href="index.html#features">Features</a>
+            <a href="roadmap.html">Roadmap</a>
+            <a href="changelog.html">Changelog</a>
+            <a href="https://github.com/cortex/cortex/releases">Download</a>
+        </div>
+        <div class="footer-col">
+            <h4>Resources</h4>
+            <a href="documentation.html">Documentation</a>
+            <a href="opensource.html">Open Source</a>
+            <a href="press.html">Press Kit</a>
+            <a href="about.html">About Us</a>
+        </div>
+        <div class="footer-col">
+            <h4>Community</h4>
+            <a href="https://github.com/cortex/cortex">GitHub</a>
+            <a href="https://github.com/sponsors/cortex">Sponsor</a>
+            <a href="#">Twitter / X</a>
+            <a href="#">Discord</a>
+        </div>
+    </footer>
+</body>
+</html>

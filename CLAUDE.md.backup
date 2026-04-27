@@ -1,0 +1,2190 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+**Current Version**: v0.3.0-alpha (Backend Complete, UI Integration Pending)
+
+## Project Overview
+
+Cortex is a cross-platform desktop application that turns documents into an organized, interlinked knowledge base using LLMs. It implements Andrej Karpathy's "LLM Wiki" pattern where the LLM incrementally builds and maintains a persistent wiki from your sources, rather than re-deriving knowledge on every query like traditional RAG systems.
+
+**Core Architecture:**
+- **Three-layer design**: Raw Sources (immutable) → Wiki (LLM-generated) → Schema (rules & config)
+- **Three core operations**: Ingest (source → wiki), Query (wiki → answer), Lint (wiki health check)
+- **Key insight**: The wiki is a persistent, compounding artifact. Knowledge is compiled once and kept current.
+
+**Template System**: Projects are created from 5 templates (Research, Reading, Personal Growth, Business, General), each pre-configuring `purpose.md` (goals, key questions, research scope) and `schema.md` (wiki structure rules, page types). Users customize these to guide LLM behavior.
+
+**Template Implementation**:
+```typescript
+// src/lib/templates.ts
+export const TEMPLATES = {
+  research: {
+    name: "Research",
+    description: "Academic research, literature review, scientific inquiry",
+    purpose: `# Purpose
+## Goals
+- Synthesize research findings across multiple sources
+- Track key theories, methodologies, and empirical results
+- Identify research gaps and contradictions
+
+## Key Questions
+- What are the main theories in this domain?
+- What methodologies are commonly used?
+- What are the key findings and their implications?
+
+## Research Scope
+[Define your research area, time period, key authors/papers]`,
+    schema: `# Schema
+## Page Types
+- **entity**: Researchers, institutions, research groups
+- **concept**: Theories, methodologies, frameworks
+- **source**: Paper summaries with key findings
+- **synthesis**: Cross-paper analysis and comparisons
+
+## Structure Rules
+- Link related theories and methodologies
+- Track citation relationships
+- Note contradictions and debates`
+  },
+  // ... other templates
+}
+
+// Create project with template
+export async function createProjectFromTemplate(
+  path: string,
+  name: string,
+  template: keyof typeof TEMPLATES
+): Promise<void> {
+  const config = TEMPLATES[template]
+  await writeFile(`${path}/purpose.md`, config.purpose)
+  await writeFile(`${path}/schema.md`, config.schema)
+  // ... create directory structure
+}
+```
+
+**Template Customization**: Users should edit `purpose.md` and `schema.md` after project creation to match their specific needs
+
+## Tech Stack
+
+- **Desktop**: Tauri v2 (Rust backend)
+- **Frontend**: React 19 + TypeScript + Vite
+- **UI**: shadcn/ui + Tailwind CSS v4
+- **State**: Zustand (with persist middleware for theme/usage)
+- **Editor**: Milkdown (ProseMirror-based WYSIWYG)
+
+**Milkdown Integration**:
+```typescript
+// Milkdown is used for wiki page editing
+import { Editor, rootCtx } from "@milkdown/kit/core"
+import { commonmark } from "@milkdown/kit/preset-commonmark"
+import { nord } from "@milkdown/theme-nord"
+import { math } from "@milkdown/plugin-math"
+
+// Editor setup
+const editor = Editor.make()
+  .config((ctx) => {
+    ctx.set(rootCtx, document.getElementById("editor"))
+  })
+  .use(nord)           // Theme
+  .use(commonmark)     // Markdown support
+  .use(math)           // KaTeX math rendering
+  .create()
+
+// Get/Set content
+editor.action((ctx) => {
+  const markdown = ctx.get(editorViewCtx).state.doc.textContent
+  return markdown
+})
+
+editor.action((ctx) => {
+  ctx.get(editorViewCtx).dispatch(
+    ctx.get(editorViewCtx).state.tr.insertText(newContent)
+  )
+})
+```
+
+**Features**:
+- WYSIWYG editing with Markdown syntax
+- Real-time preview
+- Math rendering (inline `$...$` and block `$$...$$`)
+- Wikilink support (custom plugin)
+- Syntax highlighting for code blocks
+- Table editing
+- Image paste/upload
+
+**Custom Plugins**:
+- Wikilink autocomplete
+- Frontmatter editor
+- File drag-and-drop
+
+**Editor vs Preview**: 
+- Editor: Milkdown for editing wiki pages
+- Preview: react-markdown for read-only display in preview panel
+- **Graph**: sigma.js + graphology + ForceAtlas2
+
+**Graph Visualization Implementation**:
+```typescript
+// src/components/graph/GraphView.tsx
+import { SigmaContainer, useLoadGraph } from "@react-sigma/core"
+import Graph from "graphology"
+import forceAtlas2 from "graphology-layout-forceatlas2"
+
+// Build graph from wiki pages
+const graph = new Graph()
+
+// Add nodes (wiki pages)
+for (const page of wikiPages) {
+  graph.addNode(page.path, {
+    label: page.title,
+    size: Math.sqrt(page.linkCount) * 2,  // Size by link count
+    color: getColorByType(page.type),      // Color by type/community
+    x: Math.random(),
+    y: Math.random()
+  })
+}
+
+// Add edges (wikilinks + relevance)
+for (const [from, to, weight] of edges) {
+  graph.addEdge(from, to, {
+    weight,
+    size: weight * 2,                      // Thickness by relevance
+    color: weight > 5 ? "#22c55e" : "#94a3b8"  // Green if strong
+  })
+}
+
+// Layout algorithm
+const positions = forceAtlas2(graph, {
+  iterations: 100,
+  settings: {
+    gravity: 1,
+    scalingRatio: 10,
+    strongGravityMode: false,
+    barnesHutOptimize: true
+  }
+})
+
+// Apply positions
+graph.forEachNode((node, attrs) => {
+  graph.setNodeAttribute(node, "x", positions[node].x)
+  graph.setNodeAttribute(node, "y", positions[node].y)
+})
+
+// Render with Sigma
+<SigmaContainer graph={graph} settings={{
+  renderEdgeLabels: true,
+  defaultEdgeType: "arrow",
+  labelDensity: 0.07,
+  labelGridCellSize: 60,
+  labelRenderedSizeThreshold: 15
+}}>
+  <GraphEvents />  {/* Hover, click handlers */}
+  <GraphControls /> {/* Zoom, fit, reset */}
+</SigmaContainer>
+```
+
+**Interaction Features**:
+- Hover: Highlight neighbors, dim others, show edge weights
+- Click: Select node, show details panel
+- Drag: Pan canvas
+- Scroll: Zoom in/out
+- Double-click: Center on node
+
+**Performance Optimizations**:
+- Position caching (don't recalculate layout on every render)
+- WebGL rendering for large graphs (1000+ nodes)
+- Edge bundling for dense graphs
+- Level-of-detail rendering (hide labels when zoomed out)
+
+**Graph Updates**:
+- Listen to `dataVersion` in wiki-store
+- Rebuild graph when version changes
+- Preserve camera position across updates
+- **i18n**: react-i18next (English + French)
+
+**i18n Implementation**:
+```typescript
+// src/i18n/config.ts
+import i18n from "i18next"
+import { initReactI18next } from "react-i18next"
+
+i18n
+  .use(initReactI18next)
+  .init({
+    resources: {
+      en: { translation: enTranslations },
+      fr: { translation: frTranslations }
+    },
+    lng: "en",  // Default language
+    fallbackLng: "en",
+    interpolation: { escapeValue: false }
+  })
+
+// Usage in components
+import { useTranslation } from "react-i18next"
+
+function MyComponent() {
+  const { t, i18n } = useTranslation()
+  
+  return (
+    <div>
+      <h1>{t("welcome.title")}</h1>
+      <button onClick={() => i18n.changeLanguage("fr")}>
+        {t("settings.language")}
+      </button>
+    </div>
+  )
+}
+
+// Translation files
+// src/i18n/locales/en.json
+{
+  "welcome": {
+    "title": "Welcome to Cortex"
+  },
+  "settings": {
+    "language": "Language"
+  }
+}
+
+// src/i18n/locales/fr.json
+{
+  "welcome": {
+    "title": "Bienvenue sur Cortex"
+  },
+  "settings": {
+    "language": "Langue"
+  }
+}
+```
+
+**Language Persistence**: Saved to localStorage, restored on app start
+
+**Adding New Language**:
+1. Create translation file in `src/i18n/locales/{lang}.json`
+2. Add to `resources` in i18n config
+3. Add language option to settings UI
+- **Testing**: Vitest + React Testing Library + jsdom
+- **Token Counting**: js-tiktoken (cl100k_base encoding)
+
+## Build Commands
+
+```bash
+# Development
+npm run tauri dev         # Full app with Rust backend (port 1420)
+npm run dev               # Frontend only (no Tauri, for UI work)
+
+# Production build
+npm run tauri build       # Creates platform-specific installers
+
+# Testing
+npm run test              # Watch mode (interactive)
+npm run test:ui           # Vitest UI (browser-based)
+npm run test:coverage     # Coverage report (target: 60%+)
+npm run test:run          # CI mode (single run, no watch)
+
+# Code Quality
+npm run lint              # ESLint (auto-fix: add --fix)
+npm run type-check        # TypeScript strict mode
+
+# Rust (from src-tauri/)
+cargo fmt                 # Format Rust code
+cargo clippy              # Rust linter
+cargo test                # Run Rust tests
+```
+
+## Project Structure
+
+```
+src/                    # React frontend
+├── components/         # UI components
+│   ├── layout/        # App layout (panels, sidebars)
+│   ├── chat/          # Chat interface
+│   ├── graph/         # Knowledge graph visualization
+│   └── ui/            # shadcn/ui components
+├── lib/               # Core business logic
+│   ├── ingest.ts      # Two-step chain-of-thought ingest
+│   ├── search.ts      # Tokenized search + graph expansion
+│   ├── llm-client.ts  # Multi-provider streaming LLM client
+│   ├── wiki-graph.ts  # Graph building + Louvain community detection
+│   ├── graph-relevance.ts  # 4-signal relevance model
+│   ├── deep-research.ts    # Web search + auto-ingest
+│   └── lint.ts        # Wiki health checks
+└── stores/            # Zustand stores
+    ├── wiki-store.ts  # Global state (project, config, active view, dataVersion)
+    ├── chat-store.ts  # Multi-conversation persistence
+    ├── review-store.ts # Async human-in-the-loop queue
+    ├── activity-store.ts # Real-time operation progress
+    ├── usage-store.ts # Token usage & cost tracking (persisted)
+    ├── theme-store.ts # Theme preference (persisted, system/light/dark)
+    └── research-store.ts # Deep research state
+
+src-tauri/             # Rust backend
+├── src/
+│   ├── commands/      # Tauri commands (FS operations, project management)
+│   ├── clip_server.rs # HTTP server for Chrome extension (port 19827)
+│   └── lib.rs         # App initialization
+└── Cargo.toml         # Rust dependencies (pdf-extract, docx-rs, calamine)
+
+extension/             # Chrome Web Clipper (Manifest V3)
+├── manifest.json
+├── popup.js           # Readability.js + Turndown.js → Markdown
+└── popup.html
+```
+
+## Key Architecture Patterns
+
+### Data Flow Architecture
+
+```
+User Action → Frontend Component → Zustand Store → Tauri Command → Rust Backend → Filesystem
+                                         ↓
+                                    LLM API Call
+                                         ↓
+                                  Streaming Response
+                                         ↓
+                                  Update UI (onToken)
+```
+
+**Example: Ingest Flow**:
+1. User drops file in Sources panel
+2. `SourcesPanel.tsx` calls `autoIngest()` from `src/lib/ingest.ts`
+3. `autoIngest()` updates `activity-store` (UI shows progress)
+4. Reads file via Tauri `read_file` command
+5. Checks ingest cache (skip if unchanged)
+6. Step 1: Streams analysis from LLM, accumulates response
+7. Step 2: Streams generation from LLM, parses file blocks
+8. Writes files via Tauri `write_file` command
+9. Updates activity store (status: done)
+10. Bumps `dataVersion` in wiki-store (triggers graph refresh)
+
+**Example: Query Flow**:
+1. User types message in chat
+2. `ChatPanel.tsx` calls `searchWiki()` from `src/lib/search.ts`
+3. Tokenizes query, searches wiki files
+4. Expands with graph relevance
+5. Allocates context budget
+6. Assembles context (wiki pages + chat history + system prompt)
+7. Streams response from LLM
+8. Parses citations, updates chat store
+9. Saves conversation to `.llm-wiki/chats/{id}.json`
+
+### State Management Patterns
+
+**Global State** (Zustand):
+- `wiki-store`: Project, config, active view, dataVersion
+- `chat-store`: Conversations, messages
+- `activity-store`: Operation progress
+- `usage-store`: Token tracking (persisted)
+- `theme-store`: Theme preference (persisted)
+- `review-store`: Review queue
+- `research-store`: Deep research state
+
+**Local State** (React useState):
+- Form inputs
+- UI toggles (expanded/collapsed)
+- Temporary selections
+- Loading states
+
+**Derived State** (useMemo):
+- Filtered lists
+- Computed statistics
+- Formatted displays
+
+**When to Use Which**:
+- Global if: Multiple components need it, survives navigation, persists across sessions
+- Local if: Single component, temporary, doesn't affect other parts
+- Derived if: Computed from other state, expensive calculation
+
+### Error Handling Patterns
+
+**Tauri Commands**:
+```typescript
+// Always return Result<T, String>
+try {
+  const result = await invoke<string>("read_file", { path })
+  // Handle success
+} catch (error) {
+  // Error is user-friendly message from Rust
+  console.error("Failed to read file:", error)
+  // Show toast notification
+}
+```
+
+**LLM Streaming**:
+```typescript
+await streamChat(config, messages, {
+  onToken: (token) => { /* accumulate */ },
+  onDone: () => { /* finalize */ },
+  onError: (error) => {
+    // Retry logic already handled in streamChat
+    // This is final failure after retries
+    console.error("LLM error:", error)
+    // Update activity store with error
+  }
+}, signal)
+```
+
+**File Operations**:
+```typescript
+// Graceful degradation
+try {
+  const content = await readFile(path)
+  return content
+} catch (error) {
+  console.warn(`Failed to read ${path}, using empty content`)
+  return ""  // Continue with empty instead of crashing
+}
+```
+
+**User-Facing Errors**:
+- Toast notifications for non-blocking errors
+- Activity panel for operation failures
+- Error boundaries for component crashes
+- Fallback UI for missing data
+
+### Two-Step Chain-of-Thought Ingest
+
+The ingest pipeline is split into **two sequential LLM calls** for better quality:
+
+1. **Step 1 (Analysis)**: LLM reads source → structured analysis (entities, concepts, connections, contradictions)
+2. **Step 2 (Generation)**: LLM takes analysis → generates wiki files (source summary, entity pages, concept pages, updated index/log/overview)
+
+**Why two steps?** Single-step ingest where LLM reads and writes simultaneously produces lower quality. Separation allows focused thinking per phase.
+
+**Incremental cache**: SHA256 hash of source content → skip unchanged files, save tokens.
+
+**Cache Implementation**:
+```typescript
+// src/lib/ingest-cache.ts
+interface IngestCacheEntry {
+  sourceHash: string      // SHA256 of source content
+  timestamp: number       // When ingested
+  filesWritten: string[]  // Wiki files created
+}
+
+// Check if source needs re-ingesting
+export async function checkIngestCache(
+  projectPath: string,
+  fileName: string,
+  content: string
+): Promise<string[] | null>
+  // Returns cached file list if hash matches, null if needs re-ingest
+
+// Save successful ingest to cache
+export async function saveIngestCache(
+  projectPath: string,
+  fileName: string,
+  content: string,
+  filesWritten: string[]
+): Promise<void>
+```
+
+**Cache Storage**: `.llm-wiki/ingest-cache.json` — maps source filename to cache entry
+
+**Cache Invalidation**: Automatic when source content changes (hash mismatch), or manual by deleting cache file
+
+**Source traceability**: Every wiki page has `sources: []` in frontmatter linking back to raw files.
+
+**File Parsing**:
+```typescript
+// LLM response format
+---FILE: wiki/entities/entity-name.md---
+[file content]
+---END FILE---
+
+// Parsing regex
+const FILE_BLOCK_REGEX = /---FILE:\s*([^\n-]+?)\s*---\n([\s\S]*?)---END FILE---/g
+
+// Extract all files from LLM response
+for (const match of response.matchAll(FILE_BLOCK_REGEX)) {
+  const [_, filePath, content] = match
+  await writeFile(projectPath + "/" + filePath, content)
+}
+```
+
+**Guaranteed Source Summary**: Fallback logic ensures source summary page always created, even if LLM omits it
+
+**Error Handling**: Partial failures don't block entire ingest — successfully written files are kept, errors logged to activity panel
+
+### 4-Phase Query Retrieval Pipeline
+
+```typescript
+Phase 1: Tokenized Search
+  - English: word splitting + stop word removal
+  - French: Standard word tokenization
+  - Title match bonus (+10 score)
+
+Phase 2: Graph Expansion
+  - Top search results as seed nodes
+  - 4-signal relevance model discovers related pages
+
+Phase 3: Budget Control
+  - Configurable context window: 4K → 1M tokens
+  - Proportional allocation: 60% wiki, 20% chat, 5% index, 15% system
+
+Phase 4: Context Assembly
+  - Numbered pages with full content
+  - LLM instructed to cite pages by number: [1], [2], etc.
+```
+
+### 4-Signal Relevance Model
+
+Used for graph-based retrieval and visualization:
+
+| Signal | Weight | Description |
+|--------|--------|-------------|
+| Direct link | ×3.0 | `[[wikilinks]]` connections |
+| Source overlap | ×4.0 | Pages sharing same raw source (via frontmatter) |
+| Adamic-Adar | ×1.5 | Common neighbors weighted by inverse degree |
+| Type affinity | ×1.0 | Same page type bonus (entity↔entity, etc.) |
+
+**Implementation**: `src/lib/graph-relevance.ts`
+
+**Technical Details**:
+```typescript
+// src/lib/graph-relevance.ts
+export function calculateRelevance(
+  graph: Graph,
+  fromNode: string,
+  toNode: string,
+  pageTypes: Map<string, string>,
+  pageSources: Map<string, string[]>
+): number {
+  let score = 0
+  
+  // Signal 1: Direct link (×3.0)
+  if (graph.hasEdge(fromNode, toNode)) {
+    score += 3.0
+  }
+  
+  // Signal 2: Source overlap (×4.0)
+  const fromSources = pageSources.get(fromNode) || []
+  const toSources = pageSources.get(toNode) || []
+  const sharedSources = intersection(fromSources, toSources)
+  if (sharedSources.length > 0) {
+    score += 4.0 * (sharedSources.length / Math.max(fromSources.length, toSources.length))
+  }
+  
+  // Signal 3: Adamic-Adar (×1.5)
+  const commonNeighbors = getCommonNeighbors(graph, fromNode, toNode)
+  for (const neighbor of commonNeighbors) {
+    const degree = graph.degree(neighbor)
+    score += 1.5 / Math.log(degree + 1)
+  }
+  
+  // Signal 4: Type affinity (×1.0)
+  if (pageTypes.get(fromNode) === pageTypes.get(toNode)) {
+    score += 1.0
+  }
+  
+  return score
+}
+
+// Get top N related pages
+export function getRelatedPages(
+  graph: Graph,
+  seedPage: string,
+  maxResults: number = 10
+): Array<{ page: string; score: number }>
+```
+
+**Usage in Retrieval**: After keyword search, top results used as seeds for graph expansion to discover related pages
+
+**Usage in Visualization**: Edge thickness and color based on relevance score (green=strong, gray=weak)
+
+### Louvain Community Detection
+
+Automatic knowledge cluster discovery independent of predefined page types:
+
+- **Algorithm**: graphology-communities-louvain
+- **Cohesion scoring**: intra-community edge density (actual edges / possible edges)
+- **Low-cohesion flag**: < 0.15 → warning in graph insights
+- **Toggle**: Type vs Community coloring in graph view
+
+**Implementation**: `src/lib/wiki-graph.ts`
+
+**Technical Details**:
+```typescript
+// src/lib/wiki-graph.ts
+import louvain from "graphology-communities-louvain"
+
+// Detect communities
+export function detectCommunities(graph: Graph): Map<string, number> {
+  const communities = louvain(graph)
+  return new Map(Object.entries(communities))
+}
+
+// Calculate community cohesion
+export function calculateCommunityCohesion(
+  graph: Graph,
+  community: string[]
+): number {
+  const actualEdges = countInternalEdges(graph, community)
+  const possibleEdges = (community.length * (community.length - 1)) / 2
+  return possibleEdges > 0 ? actualEdges / possibleEdges : 0
+}
+
+// Get community statistics
+export interface CommunityStats {
+  id: number
+  size: number
+  cohesion: number
+  topNode: string        // Most connected node in community
+  avgDegree: number
+}
+```
+
+**Color Palette**: 12 distinct colors for visual separation, cycling for communities > 12
+
+**Legend Display**: Shows community ID, top node label, member count, cohesion score
+
+### Cost Management & Token Tracking (v0.2.0+)
+
+Real-time cost estimation and usage analytics:
+
+```typescript
+// Token counting with tiktoken
+import { encode } from "js-tiktoken"
+
+// Cost calculation per provider
+const PRICING = {
+  "gpt-4": { input: 0.03, output: 0.06 },  // per 1K tokens
+  "claude-3-opus": { input: 0.015, output: 0.075 },
+  // ... other models
+}
+
+// Usage tracking
+interface UsageRecord {
+  timestamp: number
+  operation: "ingest" | "query" | "research"
+  model: string
+  inputTokens: number
+  outputTokens: number
+  cost: number
+}
+```
+
+**Features**:
+- Real-time cost display during operations
+- Per-project usage tracking
+- Usage dashboard with analytics
+- CSV export for accounting
+- Stored in `.llm-wiki/usage.json`
+
+**Implementation**: Token counting in `src/lib/token-counter.ts`, usage tracking in `src/stores/usage-store.ts`, dashboard in settings
+
+**Token Counting**:
+```typescript
+// src/lib/token-counter.ts
+import { Tiktoken } from "js-tiktoken/lite"
+import cl100k_base from "js-tiktoken/ranks/cl100k_base"
+
+// Count tokens in text
+export function countTokens(text: string): number
+
+// Count tokens in messages (includes overhead)
+export function countMessageTokens(messages: Array<{ role: string; content: string }>): number
+
+// Estimate cost for operation
+export function estimateCost(
+  inputTokens: number,
+  outputTokens: number,
+  provider: string,
+  model: string
+): number
+
+// Format for display
+export function formatCost(cost: number): string  // "$0.003" or "$0.150¢"
+export function formatTokens(tokens: number): string  // "1.5K" or "2.3M"
+```
+
+**Usage Tracking**:
+```typescript
+// src/stores/usage-store.ts
+interface UsageRecord {
+  id: string
+  timestamp: number
+  projectPath: string
+  operation: "ingest" | "query" | "research"
+  provider: string
+  model: string
+  inputTokens: number
+  outputTokens: number
+  cost: number
+  duration: number  // milliseconds
+}
+
+// Add record after LLM operation
+useUsageStore.getState().addRecord({
+  projectPath: project.path,
+  operation: "ingest",
+  provider: config.provider,
+  model: config.model,
+  inputTokens: 1500,
+  outputTokens: 800,
+  cost: 0.0045,
+  duration: 12000
+})
+```
+
+**Pricing**: Model pricing defined in `MODEL_PRICING` constant (per 1M tokens), updated as of 2024
+
+### Reliability & Error Recovery (v0.2.0+)
+
+Production-grade error handling:
+
+**Exponential Backoff Retry**:
+- 3 attempts with delays: 1s, 2s, 4s
+- Applied to LLM API calls and file operations
+- User-friendly error messages on final failure
+
+**Graceful Degradation**:
+- Operations continue on partial failures
+- Activity panel shows detailed error context
+- 15-minute timeout prevents indefinite hangs
+
+**Implementation**: Retry logic in `src/lib/llm-client.ts`
+
+**Streaming Implementation**:
+```typescript
+// src/lib/llm-client.ts
+export async function streamChat(
+  config: LlmConfig,
+  messages: ChatMessage[],
+  callbacks: StreamCallbacks,
+  signal?: AbortSignal,
+  retryConfig?: RetryConfig
+): Promise<void>
+
+// Callbacks for streaming
+interface StreamCallbacks {
+  onToken: (token: string) => void  // Called for each token
+  onDone: () => void                // Called when stream completes
+  onError: (error: Error) => void   // Called on error
+}
+
+// Abort support via AbortController
+const controller = new AbortController()
+await streamChat(config, messages, callbacks, controller.signal)
+controller.abort() // Cancel stream
+```
+
+**Provider-specific parsing**: Each LLM provider has different SSE format — see `src/lib/llm-providers.ts` for parsing logic
+
+### Security Hardening (v0.2.0+)
+
+**Path Traversal Protection**:
+- All file paths validated before Tauri commands
+- Prevents `../` escape attempts
+- Scoped to project directory
+
+**Rate Limiting**:
+- 60 requests/minute to clip server (port 19827)
+- Prevents abuse of local HTTP endpoint
+
+**Input Validation**:
+- Sanitization of user inputs before LLM prompts
+- CORS tightening on clip server
+- Security headers in HTTP responses
+
+**Implementation**: `src-tauri/src/clip_server.rs`, `src-tauri/src/commands/fs.rs`
+
+### Accessibility (v0.2.0+)
+
+WCAG 2.1 AA partial compliance:
+
+**Keyboard Navigation**:
+- Tab: Focus next interactive element
+- Enter/Space: Activate buttons
+- Escape: Close dialogs/panels
+- Arrow keys: Navigate lists
+
+**Screen Reader Support**:
+- ARIA labels on all interactive elements
+- ARIA live regions for dynamic content
+- Semantic HTML structure
+- Focus indicators on all focusable elements
+
+**Implementation**: Applied across all components in `src/components/`
+
+### Observability (v0.2.0+)
+
+**Structured Logging**:
+- JSON format for machine parsing
+- Log levels: debug, info, warn, error
+- Stack traces on errors
+- Performance timing for operations
+
+**Metrics**:
+- Operation duration tracking
+- Token usage per operation
+- Error rates and types
+- Export logs for debugging
+
+**Implementation**: Logging utilities in `src/lib/logger.ts` (if exists), activity store
+
+### Multi-Provider LLM Client
+
+Single streaming interface for multiple providers:
+
+```typescript
+// src/lib/llm-providers.ts
+type Provider = "openai" | "anthropic" | "google" | "ollama" | "custom"
+
+// Each provider has:
+// - endpoint URL
+// - headers (auth)
+// - request body format
+// - streaming parser (SSE format differs per provider)
+
+export interface ProviderConfig {
+  endpoint: string
+  headers: (apiKey: string) => Record<string, string>
+  buildRequestBody: (model: string, messages: ChatMessage[]) => any
+  parseStreamChunk: (line: string) => string | null
+}
+
+// Provider configurations
+export const PROVIDERS: Record<Provider, ProviderConfig> = {
+  openai: {
+    endpoint: "https://api.openai.com/v1/chat/completions",
+    headers: (apiKey) => ({
+      "Authorization": `Bearer ${apiKey}`,
+      "Content-Type": "application/json",
+    }),
+    buildRequestBody: (model, messages) => ({
+      model,
+      messages,
+      stream: true,
+    }),
+    parseStreamChunk: (line) => {
+      // OpenAI format: data: {"choices":[{"delta":{"content":"token"}}]}
+      if (line.startsWith("data: ")) {
+        const data = JSON.parse(line.slice(6))
+        return data.choices?.[0]?.delta?.content || null
+      }
+      return null
+    },
+  },
+  anthropic: {
+    endpoint: "https://api.anthropic.com/v1/messages",
+    headers: (apiKey) => ({
+      "x-api-key": apiKey,
+      "anthropic-version": "2023-06-01",
+      "Content-Type": "application/json",
+    }),
+    buildRequestBody: (model, messages) => ({
+      model,
+      messages,
+      stream: true,
+      max_tokens: 4096,
+    }),
+    parseStreamChunk: (line) => {
+      // Anthropic format: event: content_block_delta\ndata: {"delta":{"text":"token"}}
+      if (line.startsWith("data: ")) {
+        const data = JSON.parse(line.slice(6))
+        return data.delta?.text || null
+      }
+      return null
+    },
+  },
+  // ... other providers
+}
+```
+
+**15-minute timeout**: Long ingest operations (large context) won't fail prematurely.
+
+**Dynamic Model Fetching**: For Custom and Ollama providers, the app automatically fetches available models from the endpoint:
+- Custom: `GET {endpoint}/v1/models` (OpenAI-compatible format)
+- Ollama: `GET {ollamaUrl}/api/tags`
+- Automatic refresh on provider change
+- Manual refresh button with loading indicator
+- Fallback to static model list on error
+
+**Implementation**: `src/lib/llm-client.ts`, `src/lib/llm-providers.ts`, `src/lib/fetch-models.ts`
+
+**Adding New Provider**:
+1. Add provider config to `PROVIDERS` object
+2. Implement SSE parsing for provider's format
+3. Add pricing to `src/lib/token-counter.ts`
+4. Update settings UI dropdown
+
+### Path Normalization
+
+Critical for cross-platform compatibility (Windows backslash vs Unix forward slash):
+
+```typescript
+// src/lib/path-utils.ts
+export function normalizePath(path: string): string {
+  return path.replace(/\\/g, "/")
+}
+
+export function getFileName(path: string): string {
+  const normalized = normalizePath(path)
+  const parts = normalized.split("/")
+  return parts[parts.length - 1]
+}
+
+export function getRelativePath(fullPath: string, basePath: string): string {
+  const normalizedFull = normalizePath(fullPath)
+  const normalizedBase = normalizePath(basePath)
+  
+  if (normalizedFull.startsWith(normalizedBase)) {
+    return normalizedFull.slice(normalizedBase.length + 1)
+  }
+  return normalizedFull
+}
+
+export function joinPaths(...parts: string[]): string {
+  return parts.map(normalizePath).join("/")
+}
+```
+
+**Used in 22+ files** — always normalize paths before passing to backend or storing in state.
+
+**Why Critical**: 
+- Windows uses backslashes (`C:\Users\...`)
+- Unix/macOS use forward slashes (`/home/user/...`)
+- Tauri backend expects consistent format
+- Graph node IDs use paths as keys — inconsistent slashes break lookups
+- File tree rendering breaks with mixed slashes
+
+**Best Practice**: Call `normalizePath()` immediately when receiving path from Tauri or user input
+
+### Tauri Commands (Rust → Frontend)
+
+Main commands exposed from Rust backend:
+
+```rust
+// src-tauri/src/commands/fs.rs
+read_file(path: String) -> Result<String, String>
+  - PDF: pdf-extract with caching
+  - DOCX: docx-rs → structured Markdown
+  - XLSX/XLS/ODS: calamine → Markdown tables
+  - Images/Media: metadata preview
+  - Text: direct read
+  - Path validation: prevents traversal attacks (../ blocked)
+
+write_file(path: String, content: String) -> Result<(), String>
+list_directory(path: String) -> Result<Vec<FileNode>, String>
+copy_file(src: String, dst: String) -> Result<(), String>
+delete_file(path: String) -> Result<(), String>
+find_related_wiki_pages(source_path: String) -> Result<Vec<String>, String>
+  - 3-method matching: frontmatter sources[], source summary page name, section references
+  - Used for cascade deletion
+create_directory(path: String) -> Result<(), String>
+preprocess_file(path: String) -> Result<String, String>
+
+// src-tauri/src/commands/project.rs
+create_project(path: String, name: String, template: String) -> Result<WikiProject, String>
+  - Template: Research, Reading, Personal Growth, Business, General
+  - Pre-configures purpose.md, schema.md, directory structure
+
+open_project(path: String) -> Result<WikiProject, String>
+
+// src-tauri/src/commands/http.rs
+fetch_json(url: String) -> Result<serde_json::Value, String>
+```
+
+**Invoking from Frontend**:
+```typescript
+import { invoke } from "@tauri-apps/api/core"
+
+// Example: read file
+const content = await invoke<string>("read_file", { path: "/path/to/file.md" })
+
+// Example: write file
+await invoke("write_file", { path: "/path/to/file.md", content: "..." })
+```
+
+**Command registration**: All commands registered in `src-tauri/src/lib.rs` via `invoke_handler!` macro
+
+### Chrome Extension Clip Server
+
+Rust HTTP server (tiny_http) listening on `127.0.0.1:19827`:
+
+```rust
+// src-tauri/src/clip_server.rs
+POST /clip
+  - Body: { project: String, title: String, content: String }
+  - Writes to: {project}/.llm-wiki/clips/{timestamp}.md
+  - Rate limiting: 60 requests/minute (prevents abuse)
+  - CORS: Restricted to chrome-extension:// origins
+  - Security headers: X-Content-Type-Options, X-Frame-Options
+```
+
+**Frontend Clip Watcher**:
+```typescript
+// src/lib/clip-watcher.ts
+// Polls every 3 seconds for new clips
+// Auto-triggers ingest when new clip detected
+// Cleans up processed clips after successful ingest
+```
+
+**Chrome Extension Architecture**:
+```
+extension/
+├── manifest.json       # Manifest V3 config
+├── popup.html          # Extension popup UI
+├── popup.js            # Main logic
+│   ├── Readability.js  # Article extraction (Mozilla)
+│   └── Turndown.js     # HTML → Markdown conversion
+└── icons/              # Extension icons
+```
+
+**Extension → App Flow**:
+1. User clicks extension icon on web page
+2. Readability.js extracts clean article content
+3. Turndown.js converts HTML to Markdown
+4. POST to `http://127.0.0.1:19827/clip` with project selection
+5. Clip server writes to `.llm-wiki/clips/{timestamp}.md`
+6. Frontend clip watcher detects new file (3s polling)
+7. Auto-triggers two-step ingest pipeline
+8. Clip file deleted after successful ingest
+
+### Wiki File Structure
+
+```
+{project}/
+├── purpose.md              # Goals, key questions, research scope
+├── schema.md               # Wiki structure rules, page types
+├── raw/
+│   ├── sources/            # Uploaded documents (immutable)
+│   └── assets/             # Local images
+├── wiki/
+│   ├── index.md            # Content catalog (LLM navigation entry)
+│   ├── log.md              # Chronological operation record
+│   ├── overview.md         # Global summary (auto-updated on ingest)
+│   ├── entities/           # People, organizations, products
+│   ├── concepts/           # Theories, methods, techniques
+│   ├── sources/            # Source summaries
+│   ├── queries/            # Saved chat answers
+│   ├── synthesis/          # Cross-source analysis
+│   └── comparisons/        # Side-by-side comparisons
+├── .obsidian/              # Obsidian vault config (auto-generated)
+└── .llm-wiki/
+    ├── chats/              # Conversation persistence
+    ├── review.json         # Review queue items
+    ├── ingest-cache.json   # SHA256 cache for incremental ingest
+    ├── usage.json          # Token usage tracking
+    └── clips/              # Web clips from Chrome extension (auto-ingested)
+```
+
+**Frontmatter Format**:
+```yaml
+---
+type: entity | concept | source | query | synthesis | comparison
+title: Page Title
+date: YYYY-MM-DD
+sources: 
+  - raw/sources/document1.pdf
+  - raw/sources/document2.md
+tags:
+  - tag1
+  - tag2
+section: entities | concepts | sources | queries | synthesis | comparisons
+---
+```
+
+**Required Fields**:
+- `type`: Page type (determines icon, color in graph)
+- `title`: Display title (used in graph labels)
+- `sources`: Array of source file paths (for traceability)
+
+**Optional Fields**:
+- `date`: Creation/modification date
+- `tags`: User-defined tags
+- `section`: Directory section (usually matches type)
+- `author`: For entity pages
+- `related`: Explicit related pages (in addition to wikilinks)
+
+**Frontmatter Parsing**:
+```typescript
+// Parse frontmatter from markdown
+export function parseFrontmatter(content: string): {
+  frontmatter: Record<string, any>
+  body: string
+} {
+  const match = content.match(/^---\n([\s\S]*?)\n---\n([\s\S]*)$/)
+  if (!match) return { frontmatter: {}, body: content }
+  
+  const [_, yamlStr, body] = match
+  const frontmatter = yaml.parse(yamlStr)
+  
+  return { frontmatter, body }
+}
+
+// Stringify frontmatter + body
+export function stringifyFrontmatter(
+  frontmatter: Record<string, any>,
+  body: string
+): string {
+  const yamlStr = yaml.stringify(frontmatter)
+  return `---\n${yamlStr}---\n${body}`
+}
+```
+
+### Obsidian Compatibility
+
+The wiki directory is a valid Obsidian vault:
+
+- Auto-generated `.obsidian/` with recommended settings
+- `[[wikilinks]]` work natively in Obsidian
+- YAML frontmatter readable by Dataview plugin
+- Graph view works in Obsidian (separate from app's sigma.js graph)
+
+**Generated Obsidian Config**:
+```json
+// .obsidian/app.json
+{
+  "useMarkdownLinks": false,        // Use [[wikilinks]]
+  "newLinkFormat": "shortest",      // Shortest path for links
+  "attachmentFolderPath": "raw/assets",
+  "showFrontmatter": true,
+  "foldHeading": false,
+  "foldIndent": false
+}
+
+// .obsidian/appearance.json
+{
+  "baseFontSize": 16,
+  "theme": "obsidian"
+}
+```
+
+**Dataview Integration**:
+```markdown
+<!-- Example Dataview query in Obsidian -->
+```dataview
+TABLE type, sources
+FROM "wiki"
+WHERE type = "entity"
+SORT file.name ASC
+```
+```
+
+**Workflow**:
+1. Create/edit wiki in Cortex
+2. Open same directory in Obsidian
+3. Use Obsidian for manual editing, graph exploration
+4. Changes sync automatically (both apps watch filesystem)
+5. Re-ingest in Cortex if major structural changes
+
+**Limitations**:
+- Obsidian graph doesn't use 4-signal relevance (just wikilinks)
+- Cortex-specific features (review queue, activity panel) not in Obsidian
+- Both apps can be open simultaneously (no file locking conflicts)
+
+## Important Implementation Details
+
+### Zustand Store Patterns
+
+All stores use Zustand for state management with consistent patterns:
+
+```typescript
+// Basic store pattern
+import { create } from "zustand"
+
+interface StoreState {
+  data: SomeType
+  setData: (data: SomeType) => void
+}
+
+export const useStore = create<StoreState>((set) => ({
+  data: initialValue,
+  setData: (data) => set({ data }),
+}))
+
+// Persisted store pattern (theme-store, usage-store)
+import { persist } from "zustand/middleware"
+
+export const usePersistedStore = create<State>()(
+  persist(
+    (set) => ({ /* state */ }),
+    { name: "storage-key" } // localStorage key
+  )
+)
+```
+
+**Key stores**:
+- `wiki-store`: Central app state, LLM config, active view, `dataVersion` for cache invalidation
+- `chat-store`: Conversation history, persisted to `.llm-wiki/chats/{id}.json`
+- `activity-store`: Real-time progress for ingest/research operations
+- `usage-store`: Token usage tracking with localStorage persistence
+- `theme-store`: Theme preference with system theme detection
+- `review-store`: Human-in-the-loop review queue
+
+**Accessing stores**: Use hooks in components (`const { project } = useWikiStore()`), or `useStore.getState()` outside React
+
+### Language Rule in Ingest
+
+LLM must match the language of source documents:
+
+```typescript
+// src/lib/ingest.ts
+export const LANGUAGE_RULE = "## Language Rule\n- ALWAYS match the language of the source document. If the source is in Chinese, write in Chinese. If in English, write in English. Wiki page titles, content, and descriptions should all be in the same language as the source material."
+```
+
+This is injected into LLM prompts during ingest and query. Note: The UI supports English and French via i18n, but the LLM language matching rule is about Chinese/English (extend as needed).
+
+**How It Works**:
+```typescript
+// Analysis prompt (Step 1)
+const analysisPrompt = `
+${LANGUAGE_RULE}
+
+You are analyzing a source document for a personal knowledge base.
+Read the document and produce a structured analysis...
+`
+
+// Generation prompt (Step 2)
+const generationPrompt = `
+${LANGUAGE_RULE}
+
+Based on the analysis, generate wiki files in the SAME LANGUAGE as the source...
+`
+```
+
+**Language Detection**: LLM automatically detects source language and responds accordingly
+
+**Mixed Language Sources**: If source contains multiple languages, LLM uses the dominant language
+
+**UI vs Content Language**: 
+- UI language (English/French) controlled by `react-i18next`
+- Wiki content language controlled by LLM based on source
+- These are independent — French UI can have English wiki content
+
+### French Tokenization
+
+French text uses standard tokenization:
+
+```typescript
+// src/lib/search.ts
+// Standard word splitting with French stop words
+// "recherche document" → ["recherche", "document"]
+
+const STOP_WORDS_FR = new Set([
+  "le", "la", "les", "un", "une", "des", "de", "du",
+  "et", "ou", "mais", "donc", "or", "ni", "car",
+  "ce", "cette", "ces", "mon", "ton", "son",
+  "je", "tu", "il", "elle", "nous", "vous", "ils", "elles",
+  "à", "au", "aux", "en", "dans", "sur", "sous", "pour", "par",
+  // ... more stop words
+])
+
+export function tokenizeQuery(query: string): string[] {
+  // Lowercase and split on whitespace/punctuation
+  const tokens = query
+    .toLowerCase()
+    .split(/[\s\p{P}]+/u)
+    .filter(t => t.length > 1)  // Min 2 chars
+  
+  // Remove stop words (English + French)
+  const filtered = tokens.filter(t => 
+    !STOP_WORDS_EN.has(t) && !STOP_WORDS_FR.has(t)
+  )
+  
+  // Deduplicate
+  return [...new Set(filtered)]
+}
+```
+
+**Accent Handling**: Preserved in tokens (e.g., "café" stays "café", not normalized to "cafe")
+
+**Mixed Language**: Both English and French stop words removed, works for bilingual queries
+
+### Unicode-Safe String Handling
+
+Use character-based slicing, not byte-based:
+
+```typescript
+// ❌ Wrong: str.slice(0, 100) — can break on non-ASCII filenames
+// ✅ Right: [...str].slice(0, 100).join("") — char-based
+
+// Example: Truncating filename for display
+function truncateFilename(filename: string, maxLength: number): string {
+  if (filename.length <= maxLength) return filename
+  
+  // Character-based slicing (handles emoji, Chinese, etc.)
+  const chars = [...filename]
+  if (chars.length <= maxLength) return filename
+  
+  return chars.slice(0, maxLength - 3).join("") + "..."
+}
+
+// Example: Safe substring extraction
+function safeSubstring(text: string, start: number, end: number): string {
+  const chars = [...text]
+  return chars.slice(start, end).join("")
+}
+```
+
+**Why This Matters**:
+- JavaScript strings are UTF-16, but `slice()` operates on UTF-16 code units
+- Multi-byte characters (emoji, Chinese, etc.) can be split incorrectly
+- Spread operator `[...str]` converts to array of Unicode code points
+- Critical for: filenames, wiki page titles, user input, LLM responses
+
+**Common Pitfalls**:
+```typescript
+// ❌ Breaks on emoji
+"Hello 👋 World".slice(0, 8)  // "Hello 👋" (splits emoji)
+
+// ✅ Correct
+[..."Hello 👋 World"].slice(0, 8).join("")  // "Hello 👋 "
+
+// ❌ Breaks on Chinese
+"你好世界".slice(0, 2)  // "你好" (works by accident, but not guaranteed)
+
+// ✅ Correct (explicit)
+[..."你好世界"].slice(0, 2).join("")  // "你好"
+```
+
+### Activity Panel for Long Operations
+
+Ingest and Deep Research show real-time progress:
+
+```typescript
+// src/stores/activity-store.ts
+interface ActivityItem {
+  id: string
+  type: "ingest" | "research"
+  title: string
+  status: "running" | "done" | "error"
+  detail: string          // Current step description
+  filesWritten: string[]  // Accumulated list of created files
+}
+
+// Usage pattern
+const activity = useActivityStore.getState()
+
+// Start operation
+const activityId = activity.addItem({
+  type: "ingest",
+  title: "document.pdf",
+  status: "running",
+  detail: "Reading source...",
+  filesWritten: [],
+})
+
+// Update progress
+activity.updateItem(activityId, {
+  detail: "Step 1/2: Analyzing source...",
+})
+
+// Add file to list
+activity.updateItem(activityId, {
+  filesWritten: [...item.filesWritten, "wiki/entities/new-entity.md"],
+})
+
+// Complete
+activity.updateItem(activityId, {
+  status: "done",
+  detail: "Completed successfully",
+})
+
+// Error
+activity.updateItem(activityId, {
+  status: "error",
+  detail: "Failed: API rate limit exceeded",
+})
+```
+
+**UI Display**: Collapsible panel in bottom-right, shows last 10 operations, auto-scrolls to latest, color-coded by status
+
+### File Deletion Cascade
+
+When deleting a source file:
+
+1. Remove source summary page
+2. Find related wiki pages via 3 methods:
+   - Frontmatter `sources[]` field
+   - Source summary page name matching
+   - Section references in frontmatter
+3. For shared entity/concept pages: remove deleted source from `sources[]`, don't delete page
+4. Clean up dead `[[wikilinks]]` in remaining pages
+5. Update index.md
+
+**Implementation**: `src-tauri/src/commands/fs.rs` → `find_related_wiki_pages`
+
+**Technical Details**:
+```rust
+// src-tauri/src/commands/fs.rs
+#[tauri::command]
+pub fn find_related_wiki_pages(
+    project_path: String,
+    source_path: String
+) -> Result<Vec<String>, String> {
+    // Method 1: Parse frontmatter sources[] field
+    // Searches all wiki/*.md files for YAML frontmatter
+    // Matches if sources array contains source_path
+    
+    // Method 2: Source summary page name
+    // Converts "raw/sources/document.pdf" → "wiki/sources/document.md"
+    
+    // Method 3: Section references
+    // Checks frontmatter for section: "sources/document"
+    
+    // Returns list of wiki page paths that reference this source
+}
+```
+
+**Frontend Cascade Logic**:
+```typescript
+// When user deletes source file
+const relatedPages = await invoke<string[]>("find_related_wiki_pages", {
+  projectPath,
+  sourcePath
+})
+
+for (const pagePath of relatedPages) {
+  const content = await readFile(pagePath)
+  const { frontmatter, body } = parseFrontmatter(content)
+  
+  if (frontmatter.sources?.length > 1) {
+    // Shared page - remove source from array
+    frontmatter.sources = frontmatter.sources.filter(s => s !== sourcePath)
+    await writeFile(pagePath, stringifyFrontmatter(frontmatter, body))
+  } else {
+    // Single-source page - delete entirely
+    await deleteFile(pagePath)
+  }
+}
+
+// Clean up dead wikilinks
+await cleanupDeadWikilinks(projectPath, relatedPages)
+
+// Update index.md
+await updateIndex(projectPath)
+```
+
+**Wikilink Cleanup**: Scans remaining wiki pages, removes `[[deleted-page]]` references, preserves surrounding text
+
+### Graph Insights
+
+Automatic analysis of graph structure:
+
+- **Surprising connections**: Cross-community edges, cross-type links, composite surprise score
+- **Knowledge gaps**: Isolated pages (degree ≤ 1), sparse communities (cohesion < 0.15), bridge nodes (connecting 3+ clusters)
+- **Interactive**: Click insight → highlight nodes in graph; Deep Research button → web search
+
+**Implementation**: `src/lib/graph-insights.ts`
+
+**Insight Types**:
+```typescript
+// Surprising Connections
+interface SurprisingConnection {
+  id: string
+  from: string          // Page path
+  to: string            // Page path
+  surpriseScore: number // Composite score (0-1)
+  reasons: string[]     // Why it's surprising
+  dismissed: boolean    // User can dismiss
+}
+
+// Knowledge Gaps
+interface KnowledgeGap {
+  id: string
+  type: "isolated" | "sparse_community" | "bridge"
+  pages: string[]       // Affected pages
+  description: string
+  severity: "low" | "medium" | "high"
+}
+
+// Main function
+export function analyzeGraphInsights(
+  graph: Graph,
+  communities: Map<string, number>,
+  pageTypes: Map<string, string>
+): GraphInsights
+```
+
+**Surprise Score Calculation**:
+- Cross-community edge: +0.4 (pages in different clusters)
+- Cross-type link: +0.3 (entity ↔ concept, etc.)
+- Peripheral-hub coupling: +0.3 (low-degree ↔ high-degree)
+- Normalized to 0-1 range
+
+**Bridge Node Detection**: Pages connecting 3+ communities using Louvain clustering results
+
+**UI Integration**: Click insight card → highlights nodes/edges in graph, click again to deselect
+
+### Deep Research Flow
+
+When triggered from Graph Insights or manual:
+
+1. LLM reads `overview.md` + `purpose.md` → generates domain-aware research topic
+2. User confirmation dialog with editable topic and search queries
+3. Tavily API web search (full content extraction, no truncation)
+4. LLM synthesizes findings → wiki research page with `[[wikilinks]]`
+5. Auto-ingest research page → extract entities/concepts into wiki
+
+**Implementation**: `src/lib/deep-research.ts`
+
+**Technical Details**:
+```typescript
+// src/lib/deep-research.ts
+export async function performDeepResearch(
+  projectPath: string,
+  topic: string,
+  searchQueries: string[],
+  llmConfig: LlmConfig,
+  searchApiConfig: SearchApiConfig,
+  signal?: AbortSignal
+): Promise<string[]>
+
+// Web search via Tavily API
+// src/lib/web-search.ts
+export async function searchWeb(
+  query: string,
+  apiKey: string,
+  maxResults: number = 5
+): Promise<SearchResult[]>
+
+interface SearchResult {
+  title: string
+  url: string
+  content: string  // Full content, no truncation
+  score: number
+}
+```
+
+**Concurrency**: 3 parallel search tasks using `Promise.all()` for faster results
+
+**Research Page Format**:
+```markdown
+---
+type: research
+title: [Topic]
+date: YYYY-MM-DD
+sources: []
+---
+
+# [Topic]
+
+## Summary
+[LLM synthesis of findings]
+
+## Key Findings
+- [[Entity 1]]: ...
+- [[Concept 1]]: ...
+
+## Sources
+1. [Title](URL) - [Brief description]
+2. ...
+
+## Related Topics
+- [[Related Page 1]]
+- [[Related Page 2]]
+```
+
+### Review System (Async Human-in-the-Loop)
+
+LLM flags items during ingest for later human judgment:
+
+```typescript
+// src/stores/review-store.ts
+interface ReviewItem {
+  id: string
+  type: "create_page" | "deep_research" | "skip"
+  title: string
+  description: string
+  searchQueries: string[]  // Pre-generated at ingest time
+  sourcePath: string
+  timestamp: number
+}
+
+// LLM generates review items during ingest
+// Format in LLM response:
+// ---REVIEW ITEM---
+// Type: create_page
+// Title: [Page Title]
+// Description: [Why this needs review]
+// Search Queries: [query1], [query2], [query3]
+// ---END REVIEW ITEM---
+
+// Parsing in frontend
+export function parseReviewItems(llmResponse: string): ReviewItem[]
+
+// User actions
+const review = useReviewStore.getState()
+review.addItem(item)           // Add to queue
+review.removeItem(itemId)      // Dismiss
+review.clearAll()              // Clear queue
+```
+
+**Predefined action types**: Constrained to prevent LLM hallucination of arbitrary actions
+
+**Storage**: `.llm-wiki/review.json` — persisted across sessions
+
+**UI**: Dedicated Review panel with action buttons (Create Page, Research, Dismiss)
+
+### Context Window Budget
+
+Configurable per user (4K → 1M tokens). Proportional allocation:
+
+```
+60% wiki pages (prioritized by search + graph score)
+20% chat history
+ 5% index.md
+15% system prompt (purpose.md, schema.md, language rules)
+```
+
+**Implementation**: `src/lib/search.ts` → budget control logic
+
+**Budget Allocation Details**:
+```typescript
+// src/lib/search.ts
+export interface ContextBudget {
+  wikiPages: number      // 60% of total
+  chatHistory: number    // 20% of total
+  index: number          // 5% of total
+  systemPrompt: number   // 15% of total
+}
+
+export function allocateContextBudget(maxContextSize: number): ContextBudget {
+  return {
+    wikiPages: Math.floor(maxContextSize * 0.60),
+    chatHistory: Math.floor(maxContextSize * 0.20),
+    index: Math.floor(maxContextSize * 0.05),
+    systemPrompt: Math.floor(maxContextSize * 0.15)
+  }
+}
+
+// Assemble context for query
+export async function assembleQueryContext(
+  projectPath: string,
+  query: string,
+  chatHistory: ChatMessage[],
+  maxContextSize: number
+): Promise<ChatMessage[]> {
+  const budget = allocateContextBudget(maxContextSize)
+  
+  // 1. System prompt (15%)
+  const purpose = await readFile(`${projectPath}/purpose.md`)
+  const schema = await readFile(`${projectPath}/schema.md`)
+  const systemPrompt = `${purpose}\n\n${schema}\n\n${LANGUAGE_RULE}`
+  const systemTokens = countTokens(systemPrompt)
+  
+  if (systemTokens > budget.systemPrompt) {
+    console.warn("System prompt exceeds budget, truncating")
+  }
+  
+  // 2. Index (5%)
+  const index = await readFile(`${projectPath}/wiki/index.md`)
+  const indexTruncated = truncateToTokenBudget(index, budget.index)
+  
+  // 3. Wiki pages (60%)
+  const searchResults = await searchWiki(projectPath, query)
+  const expandedPages = expandSearchWithGraph(searchResults, allPages)
+  
+  let wikiContent = ""
+  let wikiTokens = 0
+  
+  for (const page of expandedPages) {
+    const content = await readFile(page.path)
+    const tokens = countTokens(content)
+    
+    if (wikiTokens + tokens <= budget.wikiPages) {
+      wikiContent += `\n\n## Page ${page.number}: ${page.title}\n\n${content}`
+      wikiTokens += tokens
+    } else {
+      break  // Budget exhausted
+    }
+  }
+  
+  // 4. Chat history (20%)
+  const recentHistory = chatHistory.slice(-10)  // Last 10 messages
+  let historyContent = ""
+  let historyTokens = 0
+  
+  for (const msg of recentHistory.reverse()) {
+    const tokens = countTokens(msg.content)
+    if (historyTokens + tokens <= budget.chatHistory) {
+      historyContent = `${msg.role}: ${msg.content}\n\n${historyContent}`
+      historyTokens += tokens
+    } else {
+      break
+    }
+  }
+  
+  // Assemble final context
+  return [
+    { role: "system", content: systemPrompt },
+    { role: "system", content: `# Wiki Index\n\n${indexTruncated}` },
+    { role: "system", content: `# Relevant Wiki Pages\n\n${wikiContent}` },
+    ...recentHistory,
+    { role: "user", content: query }
+  ]
+}
+```
+
+**Token Counting**: Uses tiktoken (cl100k_base) for accurate token estimation
+
+**Budget Overflow**: If any section exceeds budget, it's truncated with `[...truncated...]` marker
+
+**Priority Order**: Wiki pages sorted by combined search + graph relevance score before budget allocation
+
+**Search Implementation**:
+```typescript
+// src/lib/search.ts
+export function tokenizeQuery(query: string): string[]
+  // English: word splitting + stop word removal
+  // French: standard tokenization with French stop words
+  // Returns deduplicated, lowercase tokens (min 2 chars)
+
+export async function searchWiki(
+  projectPath: string,
+  query: string,
+  maxResults: number = 20
+): Promise<SearchResult[]>
+  // Phase 1: Tokenized search across wiki/ and raw/sources/
+  // Returns results with relevance scores
+
+export function expandSearchWithGraph(
+  seedPages: string[],
+  allPages: WikiPage[],
+  maxExpanded: number = 10
+): string[]
+  // Phase 2: Graph-based expansion using 4-signal relevance
+  // Returns additional related pages
+
+export function allocateContextBudget(
+  maxContextSize: number
+): ContextBudget
+  // Phase 3: Budget allocation
+  // Returns token limits for each context section
+
+interface ContextBudget {
+  wikiPages: number      // 60% of total
+  chatHistory: number    // 20% of total
+  index: number          // 5% of total
+  systemPrompt: number   // 15% of total
+}
+```
+
+**Stop Words**: Comprehensive lists for English and French in `STOP_WORDS_EN` and `STOP_WORDS_FR` constants
+
+## Testing & Debugging
+
+### Automated Testing (v0.2.0+)
+
+**Test Framework**: Vitest with React Testing Library
+- **Coverage target**: 60%+ for core utilities
+- **Test files**: `*.test.ts`, `*.test.tsx` in `src/` directories (e.g., `src/lib/__tests__/`)
+- **Run tests**: `npm run test` (watch), `npm run test:run` (CI), `npm run test:coverage`
+- **UI mode**: `npm run test:ui` for interactive debugging
+- **Run specific test**: `npm run test path-utils` (matches filename)
+- **Test setup**: `src/test/setup.ts` — mocks Tauri API, window.matchMedia
+
+**Code Quality**:
+- **ESLint**: `npm run lint` — enforces code standards
+- **TypeScript**: `npm run type-check` — strict mode enabled (strict: true, noUnusedLocals, noUnusedParameters)
+- **CI/CD**: GitHub Actions runs tests + security scans on every push
+
+**Rust Testing**:
+- **Run**: `cd src-tauri && cargo test`
+- **Format check**: `cargo fmt --check`
+- **Linting**: `cargo clippy -- -D warnings`
+
+### Manual Testing Workflow
+
+1. Create new project (choose template)
+2. Settings → Configure LLM provider
+3. Sources → Import documents
+4. Watch Activity Panel for ingest progress
+5. Chat → Query knowledge base
+6. Graph → Browse connections
+7. Review → Handle flagged items
+8. Lint → Run health checks
+
+### Development Workflow
+
+**Starting Development**:
+```bash
+# Terminal 1: Start Tauri dev server (includes Rust backend + frontend)
+npm run tauri dev
+
+# Terminal 2 (optional): Run tests in watch mode
+npm run test
+
+# Terminal 3 (optional): Type checking
+npm run type-check -- --watch
+```
+
+**Making Changes**:
+1. **Frontend changes**: Hot reload automatic (Vite HMR)
+2. **Rust changes**: Requires restart of `npm run tauri dev`
+3. **Type changes**: Run `npm run type-check` to verify
+4. **New dependencies**: 
+   - Frontend: `npm install <package>`
+   - Rust: Add to `src-tauri/Cargo.toml`, then restart dev server
+
+**Before Committing**:
+```bash
+# Run all checks
+npm run lint
+npm run type-check
+npm run test:run
+cd src-tauri && cargo fmt && cargo clippy && cargo test
+```
+
+**Debugging**:
+- **Frontend**: Chrome DevTools (F12 in app window)
+- **Rust**: `println!()` statements appear in terminal running `npm run tauri dev`
+- **Network**: Check browser Network tab for LLM API calls
+- **State**: Use React DevTools extension to inspect Zustand stores
+- **Tests**: `npm run test:ui` for interactive debugging
+
+**Hot Reload Caveats**:
+- Zustand store changes may require full reload (Ctrl+R)
+- Tauri command signature changes require restart
+- CSS changes hot reload, but Tailwind config changes need restart
+
+## Chrome Extension Installation
+
+1. Open `chrome://extensions`
+2. Enable "Developer mode"
+3. Click "Load unpacked"
+4. Select `extension/` directory
+5. Clipper communicates with app via `127.0.0.1:19827`
+
+**Extension Permissions** (manifest.json):
+- `activeTab`: Access current tab content
+- `scripting`: Inject Readability.js
+- No persistent permissions — only active when user clicks icon
+
+**Testing Extension**:
+1. Start Cortex app (clip server auto-starts)
+2. Navigate to any article page
+3. Click extension icon
+4. Select project from dropdown
+5. Click "Clip to Cortex"
+6. Check `.llm-wiki/clips/` for new file
+7. Watch Activity Panel for auto-ingest
+
+**Troubleshooting**:
+- "Connection failed": Ensure Cortex app is running
+- "No projects found": Create a project first in Cortex
+- "Extraction failed": Page may have unusual structure, try copying text manually
+
+**Clip Watcher Implementation**:
+```typescript
+// src/lib/clip-watcher.ts
+export class ClipWatcher {
+  private intervalId: NodeJS.Timeout | null = null
+  private lastCheckedTimestamp = 0
+  
+  start(projectPath: string, onNewClip: (clipPath: string) => void) {
+    this.intervalId = setInterval(async () => {
+      const clipsDir = `${projectPath}/.llm-wiki/clips`
+      
+      // List all clip files
+      const files = await listDirectory(clipsDir)
+      
+      // Find clips newer than last check
+      const newClips = files.filter(f => 
+        f.isFile && 
+        f.name.endsWith(".md") &&
+        f.modifiedTime > this.lastCheckedTimestamp
+      )
+      
+      // Process each new clip
+      for (const clip of newClips) {
+        const clipPath = `${clipsDir}/${clip.name}`
+        onNewClip(clipPath)
+        this.lastCheckedTimestamp = clip.modifiedTime
+      }
+    }, 3000)  // Poll every 3 seconds
+  }
+  
+  stop() {
+    if (this.intervalId) {
+      clearInterval(this.intervalId)
+      this.intervalId = null
+    }
+  }
+}
+
+// Usage in app
+const clipWatcher = new ClipWatcher()
+
+clipWatcher.start(projectPath, async (clipPath) => {
+  console.log("New clip detected:", clipPath)
+  
+  // Auto-trigger ingest
+  await autoIngest(projectPath, clipPath, llmConfig)
+  
+  // Delete clip after successful ingest
+  await deleteFile(clipPath)
+})
+```
+
+**Polling vs File Watching**: Uses polling (3s interval) instead of filesystem watching for cross-platform compatibility and simplicity
+
+## Common Gotchas
+
+- **Always normalize paths** before passing to Tauri commands or storing in state (`normalizePath()` from `@/lib/path-utils`)
+- **Use character-based slicing** for Unicode-safe string handling: `[...str].slice(0, 100).join("")` not `str.slice(0, 100)`
+- **Path aliases**: Use `@/` for imports (e.g., `import { useWikiStore } from "@/stores/wiki-store"`), configured in tsconfig.json and vite.config.ts
+- **15-minute timeout** is intentional for large-context LLM operations
+- **Cache invalidation**: `dataVersion` number bumps trigger graph/UI refresh (`bumpDataVersion()` in wiki-store)
+- **Frontmatter parsing**: Wiki pages have YAML frontmatter — always parse before reading content
+- **Stream parsing**: Each LLM provider has different SSE format — see `llm-providers.ts`
+- **Rust caching**: PDF/DOCX extraction cached in `{source_dir}/.cache/` — clear if corrupt
+- **Vite dev server**: Runs on port 1420 (strictPort: true), HMR on 1421
+- **Store persistence**: Some Zustand stores use `persist()` middleware (theme-store, usage-store) — data saved to localStorage
+
+## Performance Considerations
+
+- **Incremental ingest cache**: SHA256 hash prevents re-processing unchanged sources (stored in `.llm-wiki/ingest-cache.json`)
+- **Graph position caching**: ForceAtlas2 layout cached to prevent jumps on data updates (in-memory, per session)
+- **Lazy graph building**: Retrieval graph built on-demand, cached in module scope
+- **Concurrent web search**: Deep Research uses 3 concurrent tasks via `Promise.all()`
+- **Token counting optimization**: Tiktoken encoder initialized once and reused (singleton pattern)
+- **File reading optimization**: Rust backend caches PDF/DOCX extraction in `{source_dir}/.cache/`
+- **Release build optimizations**: 
+  ```toml
+  [profile.release]
+  codegen-units = 1      # Better optimization, slower compile
+  lto = true             # Link-time optimization
+  opt-level = "s"        # Optimize for size
+  panic = "abort"        # Smaller binary
+  strip = true           # Remove debug symbols
+  ```
+- **Vite build**: Tree-shaking, code splitting, minification enabled by default
+- **React 19**: Automatic batching, concurrent features for better responsiveness
+
+## Security Notes
+
+- **CSP in tauri.conf.json**: Restricts to `connect-src 'self' https: http:` for LLM API calls
+- **API keys**: Stored via Tauri Store (encrypted on disk, platform-specific secure storage)
+- **Clip server**: Binds to `127.0.0.1` only (not externally accessible), rate limited to 60 req/min
+- **Asset protocol**: Scoped to `**` for local file access
+- **Path traversal protection**: All file paths validated in Rust backend before operations
+  - Blocks `..` components in paths
+  - Requires absolute paths (no relative paths)
+  - Validates paths are within project directory
+- **Input sanitization**: User inputs sanitized before LLM prompts to prevent injection
+- **CORS**: Clip server restricted to chrome-extension:// origins
+- **Security headers**: X-Content-Type-Options, X-Frame-Options on HTTP responses
+- **No eval()**: No dynamic code execution in frontend
+- **Dependency scanning**: npm audit and cargo audit in CI pipeline
+
+**Security Best Practices**:
+- Never commit API keys to git
+- Use environment variables for sensitive config (not implemented yet, use Tauri Store)
+- Regularly update dependencies: `npm audit fix` and `cargo update`
+- Review security advisories: `npm audit` and `cargo audit`
+
+## CI/CD & Automation (v0.2.0+)
+
+**GitHub Actions Workflows**:
+- **CI Pipeline** (`.github/workflows/ci.yml`):
+  - Runs on every push and PR to main/develop branches
+  - Tests: `npm run test:run`
+  - Linting: `npm run lint`
+  - Type checking: `npm run type-check`
+  - Rust checks: `cargo fmt --check`, `cargo clippy`, `cargo test`
+  - Security scans: `npm audit`, `cargo audit`
+  - Coverage upload to Codecov
+  
+- **Build Pipeline** (`.github/workflows/build.yml`):
+  - Multi-platform builds: macOS (ARM + Intel), Windows (.msi), Linux (.deb, .AppImage)
+  - Automated changelog generation
+  - GitHub Releases with binaries
+  - Version tagging
+
+- **Security Pipeline** (`.github/workflows/security.yml`):
+  - npm audit for JavaScript dependencies
+  - cargo audit for Rust dependencies
+  - Snyk integration (if configured)
+
+**Local CI simulation**:
+```bash
+# Run the same checks as CI
+npm run lint
+npm run type-check
+npm run test:run
+cd src-tauri && cargo fmt --check && cargo clippy && cargo test
+```
+
+## UX Improvements (v0.2.0+)
+
+**Empty States**:
+- All views show helpful empty states when no data
+- Actionable guidance (e.g., "Import your first document")
+- Visual icons and clear messaging
+
+**Loading Indicators**:
+- Spinners for async operations
+- Skeleton screens for content loading
+- Progress bars for long operations (ingest, research)
+- Activity panel shows real-time file-by-file progress
+
+**Error Messages**:
+- User-friendly error descriptions
+- Actionable recovery suggestions
+- Technical details in collapsible sections
+- Toast notifications for non-blocking errors
+
+**Visual Feedback**:
+- Button states: hover, active, disabled
+- Focus indicators for keyboard navigation
+- Success/error animations
+- Smooth transitions between views
+
+## Version History
+
+- **v0.3.0-alpha** (2026-04): Enterprise features - audit logging, version control, advanced search, saved searches, backup/restore, multi-format export, REST API, permissions, analytics, plugin system
+- **v0.2.0** (2026-04): Production-ready release with testing, CI/CD, cost tracking, security hardening, accessibility
+- **v0.1.0**: Initial release with core LLM Wiki functionality
+
+## Contributing Guidelines
+
+**Before Contributing**:
+1. Read this CLAUDE.md thoroughly
+2. Check existing issues and PRs
+3. Run tests locally: `npm run test:run`
+4. Ensure code passes linting: `npm run lint`
+5. Follow the code style guidelines above
+
+**Pull Request Process**:
+1. Fork the repository
+2. Create feature branch: `git checkout -b feature/your-feature`
+3. Make changes following code style guidelines
+4. Add tests for new functionality
+5. Update documentation if needed
+6. Run full test suite: `npm run test:run && npm run type-check`
+7. Commit with descriptive message
+8. Push and create PR with clear description
+
+**Commit Message Format**:
+```
+type(scope): brief description
+
+Longer explanation if needed.
+
+- Bullet points for details
+- Reference issues: #123
+```
+
+**Types**: feat, fix, docs, style, refactor, test, chore
+
+**Review Process**:
+- All PRs require passing CI checks
+- Code review by maintainer
+- Address feedback promptly
+- Squash commits before merge
+
+## Development Guidelines
+
+### Code Style
+
+**TypeScript**:
+- Use functional components with hooks (no class components)
+- Prefer `const` over `let`, avoid `var`
+- Use TypeScript strict mode (enabled in tsconfig)
+- Explicit return types for exported functions
+- Use `interface` for object shapes, `type` for unions/intersections
+- Path aliases: `@/` for imports (e.g., `import { useWikiStore } from "@/stores/wiki-store"`)
+
+**React Patterns**:
+- Extract reusable logic into custom hooks
+- Use Zustand for global state, local state for component-specific
+- Memoize expensive computations with `useMemo`
+- Memoize callbacks with `useCallback` when passing to child components
+- Use `React.memo()` for expensive components that re-render often
+
+**Naming Conventions**:
+- Components: PascalCase (`WikiPanel.tsx`)
+- Hooks: camelCase with `use` prefix (`useWikiStore.ts`)
+- Utilities: camelCase (`path-utils.ts`)
+- Constants: UPPER_SNAKE_CASE (`LANGUAGE_RULE`)
+- Types/Interfaces: PascalCase (`WikiProject`, `LlmConfig`)
+
+**File Organization**:
+- One component per file
+- Co-locate tests with source files (`__tests__/` subdirectory)
+- Group related utilities in same file
+- Export types alongside implementation
+
+**Rust Style**:
+- Follow Rust standard style (enforced by `cargo fmt`)
+- Use `Result<T, String>` for Tauri commands (String for error messages)
+- Validate all inputs from frontend
+- Use descriptive error messages
+
+### Adding New Features
+
+**New Tauri Command**:
+1. Add function to `src-tauri/src/commands/*.rs`
+2. Register in `src-tauri/src/lib.rs` invoke_handler
+3. Create TypeScript wrapper in `src/commands/*.ts`
+4. Use via `invoke()` in frontend
+
+**New Zustand Store**:
+1. Create `src/stores/new-store.ts`
+2. Define interface with state + actions
+3. Use `create()` for basic store, `persist()` for localStorage
+4. Import and use in components
+
+**New LLM Provider**:
+1. Add provider config to `src/lib/llm-providers.ts`
+2. Implement streaming parser for provider's SSE format
+3. Add pricing to `src/lib/token-counter.ts`
+4. Update settings UI to show new provider
+
+**New Test**:
+1. Create `__tests__/` directory in same folder as source
+2. Name test file `*.test.ts` or `*.test.tsx`
+3. Use Vitest + React Testing Library
+4. Mock Tauri API via `src/test/setup.ts`
+5. Run with `npm run test`
+
+## Reference Documents
+
+- **Original design**: `llm-wiki.md` — Karpathy's abstract pattern
+- **Project README**: `README.md` — Feature list, architecture diagrams
+- **Knowledge graph doc**: `doc/knowledge-graph-relevance-and-chat-retrieval.md` — Detailed retrieval explanation
+- **Testing guide**: `TESTING.md` — How to write and run tests
+- **Production improvements**: `PRODUCTION_IMPROVEMENTS.md` — Detailed v0.2.0 changelog
+- **Quick start**: `QUICKSTART.md` — 5-minute setup guide
+- **v0.3.0 Implementation**: `IMPLEMENTATION_COMPLETE.md` — Complete feature implementation summary
+- **Integration guide**: `INTEGRATION_GUIDE.md` — How to integrate new features
+- **Feature roadmap**: `IMPLEMENTATION_ROADMAP.md` — Development roadmap
+- **Features summary**: `FEATURES_SUMMARY.md` — Detailed feature overview
+
+## Troubleshooting
+
+### Common Issues
+
+**Build fails with "port 1420 already in use"**:
+- Kill existing Vite dev server: `npx kill-port 1420`
+- Or change port in `vite.config.ts`
+
+**Tauri commands not working**:
+- Verify command is registered in `src-tauri/src/lib.rs` invoke_handler
+- Check path normalization (use `normalizePath()`)
+- Validate paths are absolute, not relative
+
+**LLM streaming stops mid-response**:
+- Check 15-minute timeout hasn't been reached
+- Verify API key is valid
+- Check network connectivity
+- Look for rate limiting (429 errors)
+
+**Graph not updating after ingest**:
+- Call `bumpDataVersion()` from wiki-store to trigger refresh
+- Check browser console for errors
+
+**Tests failing locally but passing in CI**:
+- Clear node_modules and reinstall: `rm -rf node_modules && npm install`
+- Check Node.js version matches CI (20+)
+- Verify test setup mocks are correct in `src/test/setup.ts`
+
+**Rust compilation errors**:
+- Update Rust toolchain: `rustup update`
+- Clear Cargo cache: `cd src-tauri && cargo clean`
+- Check Cargo.toml dependencies are compatible

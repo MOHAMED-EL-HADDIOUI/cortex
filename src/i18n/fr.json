@@ -1,0 +1,157 @@
+{
+  "app": {
+    "title": "Cortex Enterprise",
+    "subtitle": "Construisez et maintenez votre base de connaissances personnelle avec des LLMs locaux. Transformez vos documents éparpillés en un réseau d'intelligence structuré."
+  },
+  "nav": {
+    "Cortex": "Cortex",
+    "sources": "Sources",
+    "search": "Rechercher",
+    "graph": "Graphe",
+    "lint": "Vérifier",
+    "review": "Réviser",
+    "settings": "Paramètres",
+    "switchProject": "Changer de projet",
+    "semantic": "Recherche Sémantique",
+    "canvas": "Canevas",
+    "focus": "Minuterie",
+    "shortcuts": "Raccourcis",
+    "analytics": "Analytiques",
+    "templates": "Modèles",
+    "health": "Santé des connaissances",
+    "digest": "Résumé quotidien",
+    "audit": "Journal d'audit",
+    "summarizer": "Résumeur",
+    "citations": "Citations",
+    "compare": "Comparer",
+    "themes": "Thèmes",
+    "redaction": "Rédaction",
+    "federatedSearch": "Recherche Fédérée",
+    "savedSearches": "Recherches Sauvegardées",
+    "paperFinder": "Chercheur d'Articles",
+    "writingAssistant": "Assistant d'Écriture",
+    "modelArena": "Arène des Modèles",
+    "agentWorkflow": "Agent de Recherche",
+    "mobile": "Synchronisation Mobile",
+    "dashboard": "Tableau de Bord",
+    "snippets": "Extraits",
+    "tableGen": "Générateur de Tableaux",
+    "flashcards": "Cartes Mémoire",
+    "bookmarks": "Signets",
+    "kanban": "Tableau Kanban",
+    "auditLog": "Journal d'Audit IA",
+    "importData": "Importer un Coffre"
+  },
+  "welcome": {
+    "newProject": "Nouveau projet",
+    "openProject": "Ouvrir un projet",
+    "recentProjects": "Projets récents",
+    "v02": "v0.2.0 Prêt pour la Production",
+    "features": {
+      "local": {
+        "title": "Local-First",
+        "desc": "Vos données ne quittent jamais votre machine. La confidentialité par défaut."
+      },
+      "ai": {
+        "title": "Propulsé par l'IA",
+        "desc": "Ingestion autonome et extraction d'entités à partir de n'importe quel document."
+      },
+      "spatial": {
+        "title": "Canevas Spatial",
+        "desc": "Tableau blanc infini pour la pensée visuelle et la cartographie de documents."
+      },
+      "research": {
+        "title": "Recherche Profonde",
+        "desc": "Recherche web multi-agents qui synthétise l'internet."
+      }
+    }
+  },
+  "project": {
+    "createTitle": "Créer un nouveau projet Cortex",
+    "name": "Nom du projet",
+    "namePlaceholder": "mon-cortex-recherche",
+    "parentDir": "Répertoire parent",
+    "template": "Modèle",
+    "cancel": "Annuler",
+    "create": "Créer",
+    "creating": "Création..."
+  },
+  "sources": {
+    "title": "Sources brutes",
+    "import": "Importer",
+    "importing": "Importation...",
+    "noSources": "Aucune source pour l'instant",
+    "importHint": "Importez des documents pour commencer à construire votre base de connaissances",
+    "importFiles": "Importer des fichiers",
+    "ingest": "Intégrer",
+    "delete": "Supprimer la source et les pages associées",
+    "deleteConfirm": "Supprimer \"{{name}}\" et ses pages associées ?\n\nCela va :\n- Supprimer le fichier source\n- Supprimer les pages générées à partir de cette source\n- Mettre à jour index.md",
+    "sourceCount": "{{count}} source",
+    "sourceCount_plural": "{{count}} sources"
+  },
+  "chat": {
+    "placeholder": "Posez une question sur votre base de connaissances...",
+    "ingestPlaceholder": "Discutez de la source ou posez des questions de suivi...",
+    "saveToCortex": "Sauvegarder dans Cortex",
+    "saving": "Sauvegarde...",
+    "saved": "Sauvegardé !",
+    "writeToCortex": "Écrire dans Cortex",
+    "emptyHint": "Posez une question ou commencez une intégration pour commencer.",
+    "sources": "Sources"
+  },
+  "search": {
+    "title": "Rechercher",
+    "placeholder": "Rechercher des pages...",
+    "noResults": "Aucun résultat trouvé",
+    "startSearching": "Tapez pour rechercher des pages"
+  },
+  "lint": {
+    "title": "Vérifier",
+    "runLint": "Lancer la vérification",
+    "running": "En cours...",
+    "semantic": "Sémantique (LLM)",
+    "allClear": "Tout est bon — aucun problème trouvé",
+    "orphan": "Page orpheline",
+    "brokenLink": "Lien brisé",
+    "noOutlinks": "Aucun lien sortant",
+    "contradiction": "Contradiction",
+    "stale": "Contenu obsolète",
+    "missingPage": "Page manquante",
+    "suggestion": "Suggestion"
+  },
+  "review": {
+    "title": "Réviser",
+    "clearResolved": "Effacer les résolus",
+    "allClear": "Tout est bon — rien à réviser"
+  },
+  "settings": {
+    "title": "Paramètres",
+    "llmProvider": "Fournisseur LLM",
+    "provider": "Fournisseur",
+    "apiKey": "Clé API",
+    "apiKeyPlaceholder": "Entrez votre clé API {{provider}}",
+    "model": "Modèle",
+    "customModel": "Ou tapez un nom de modèle personnalisé",
+    "ollamaUrl": "URL Ollama",
+    "customEndpoint": "Point de terminaison API (compatible OpenAI)",
+    "customEndpointHint": "Tout point de terminaison API compatible OpenAI (ex: LiteLLM, vLLM, LocalAI, Azure OpenAI)",
+    "customApiKey": "Entrez la clé API (si requis)",
+    "modelPlaceholder": "Entrez le nom du modèle",
+    "save": "Sauvegarder les paramètres",
+    "saved": "Sauvegardé !",
+    "language": "Langue",
+    "languageHint": "Langue de l'interface (le contenu suit la langue du matériel source)"
+  },
+  "preview": {
+    "selectFile": "Sélectionnez un fichier à prévisualiser",
+    "notAvailable": "Prévisualisation non disponible pour ce type de fichier"
+  },
+  "activity": {
+    "processing": "Traitement : {{title}}",
+    "done": "Terminé : {{title}}",
+    "clearCompleted": "Effacer les terminés"
+  },
+  "fileTree": {
+    "noProject": "Aucun projet ouvert"
+  }
+}

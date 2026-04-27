@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Changelog | Cortex V2.0</title>
+    <link rel="stylesheet" href="style.css">
+    <style>
+        .changelog-entry { background: var(--card-bg); border: 1px solid var(--border); border-radius: 12px; padding: 2.5rem; margin-bottom: 2rem; }
+        .version-header { display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--border); padding-bottom: 1rem; margin-bottom: 2rem; }
+        .version-header h2 { margin: 0; color: var(--primary); font-size: 2rem; }
+        .date { color: #888; font-family: monospace; }
+        .change-list h4 { color: var(--text); margin-top: 1.5rem; margin-bottom: 0.5rem; font-size: 1.1rem; }
+        .change-list ul { margin: 0; padding-left: 1.5rem; color: #ccc; }
+        .change-list li { margin-bottom: 0.5rem; }
+    </style>
+    <link rel="icon" type="image/png" href="logo.png">
+</head>
+<body>
+    <header>
+        <a href="index.html" class="logo"><img src="logo.png" width="28" height="28" style="border-radius:6px;"> Cortex<span>OS</span></a>
+        <nav class="nav-links">
+            <a href="index.html#features">Features</a>
+            <a href="documentation.html">Docs</a>
+            <a href="about.html">About</a>
+            <a href="roadmap.html">Roadmap</a>
+            <a href="changelog.html" class="active">Changelog</a>
+            <a href="press.html">Press Kit</a>
+        </nav>
+        <div class="nav-actions">
+            <a href="https://github.com/cortex/cortex" class="btn btn-outline">GitHub ☆</a>
+            <a href="https://github.com/cortex/cortex/releases" class="btn">Download</a>
+        </div>
+    </header>
+
+    <div class="container" style="max-width: 800px;">
+        <h1 class="text-center mb-8">Changelog</h1>
+        
+        <div class="changelog-entry">
+            <div class="version-header">
+                <h2>v2.0.0 <span class="tag tag-green ml-2">Latest Release</span></h2>
+                <span class="date">April 27, 2026</span>
+            </div>
+            
+            <div class="change-list">
+                <h4>Added</h4>
+                <ul>
+                    <li><strong>Core Architecture</strong>: Tauri + React + Rust unified local-first architecture.</li>
+                    <li><strong>Military-Grade Security</strong>: AES-GCM-256 encryption for all files prefixed with <code>vault:</code>.</li>
+                    <li><strong>State Management</strong>: Implemented domain-specific Zustand stores for UI rendering performance.</li>
+                    <li><strong>Offline LLMs</strong>: Ollama integration (Llama 3, Mistral) for local querying.</li>
+                    <li><strong>Multi-Model Arena</strong>: Split-pane chat for benchmarking local models side-by-side.</li>
+                    <li><strong>Hybrid RAG</strong>: Vector + TF-IDF semantic search pipeline.</li>
+                    <li><strong>3D Knowledge Graph</strong>: <code>react-force-graph-3d</code> mapping of markdown <code>[[wikilinks]]</code>.</li>
+                    <li><strong>CRDT Multiplayer</strong>: <code>yjs</code> conflict-free real-time collaborative editing.</li>
+                    <li><strong>Mobile App</strong>: Expo React Native companion app with QR WebSocket sync.</li>
+                    <li><strong>Productivity Suite</strong>: Kanban, Markdown Tables, Snippets, Flashcards, and Focus Timers.</li>
+                </ul>
+
+                <h4>Changed</h4>
+                <ul>
+                    <li>Re-architected the entire frontend from React Context to Zustand state stores.</li>
+                    <li>Redesigned the primary navigation sidebar into grouped, scalable tool categories.</li>
+                </ul>
+
+                <h4>Fixed</h4>
+                <ul>
+                    <li>Resolved strict TypeScript compilation errors across the <code>ContentArea</code> router.</li>
+                    <li>Fixed notification center overlay CSS overflow issues.</li>
+                </ul>
+            </div>
+        </div>
+
+        <div class="changelog-entry">
+            <div class="version-header">
+                <h2>v1.0.0</h2>
+                <span class="date">January 15, 2026</span>
+            </div>
+            <div class="change-list">
+                <p style="color: #888;">Initial proof-of-concept release featuring standard Markdown rendering and local file system saving.</p>
+            </div>
+        </div>
+
+    </div>
+
+    <footer>
+        <div class="footer-col">
+            <a href="index.html" class="logo mb-4"><img src="logo.png" width="28" height="28" style="border-radius:6px;"> Cortex<span>OS</span></a>
+            <p style="font-size: 0.9rem; max-width: 250px;">The open-source, local-first intelligence environment. Built with Rust and React.</p>
+        </div>
+        <div class="footer-col">
+            <h4>Product</h4>
+            <a href="index.html#features">Features</a>
+            <a href="roadmap.html">Roadmap</a>
+            <a href="changelog.html">Changelog</a>
+            <a href="https://github.com/cortex/cortex/releases">Download</a>
+        </div>
+        <div class="footer-col">
+            <h4>Resources</h4>
+            <a href="documentation.html">Documentation</a>
+            <a href="opensource.html">Open Source</a>
+            <a href="press.html">Press Kit</a>
+            <a href="about.html">About Us</a>
+        </div>
+        <div class="footer-col">
+            <h4>Community</h4>
+            <a href="https://github.com/cortex/cortex">GitHub</a>
+            <a href="https://github.com/sponsors/cortex">Sponsor</a>
+            <a href="#">Twitter / X</a>
+            <a href="#">Discord</a>
+        </div>
+    </footer>
+</body>
+</html>

@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Roadmap | Cortex V2.0</title>
+    <link rel="stylesheet" href="style.css">
+    <style>
+        .roadmap-container { max-width: 800px; margin: 0 auto; padding: 2rem; position: relative; }
+        .roadmap-container::before { content: ''; position: absolute; top: 0; bottom: 0; left: 50%; width: 2px; background: var(--border); transform: translateX(-50%); }
+        .milestone { position: relative; margin-bottom: 4rem; width: 50%; padding: 0 3rem; }
+        .milestone:nth-child(odd) { left: 0; text-align: right; }
+        .milestone:nth-child(even) { left: 50%; text-align: left; }
+        .milestone::after { content: ''; position: absolute; top: 20px; width: 16px; height: 16px; border-radius: 50%; background: var(--bg); border: 4px solid var(--border); z-index: 10; }
+        .milestone:nth-child(odd)::after { right: -10px; }
+        .milestone:nth-child(even)::after { left: -10px; }
+        
+        .milestone.completed::after { border-color: #10b981; background: #10b981; }
+        .milestone.inprogress::after { border-color: #f59e0b; background: #f59e0b; }
+        .milestone.future::after { border-color: #3b82f6; background: #3b82f6; }
+        
+        .milestone-content { background: var(--card-bg); padding: 1.5rem; border-radius: 12px; border: 1px solid var(--border); }
+        .milestone-content h3 { margin-top: 0; color: var(--text); }
+        .milestone-content p { color: #888; font-size: 0.95rem; }
+        .milestone ul { list-style: none; padding: 0; margin-top: 1rem; color: #ccc; font-size: 0.9rem; }
+        .milestone:nth-child(odd) ul li { margin-bottom: 0.5rem; }
+        .milestone:nth-child(even) ul li { margin-bottom: 0.5rem; }
+    </style>
+    <link rel="icon" type="image/png" href="logo.png">
+</head>
+<body>
+    <header>
+        <a href="index.html" class="logo"><img src="logo.png" width="28" height="28" style="border-radius:6px;"> Cortex<span>OS</span></a>
+        <nav class="nav-links">
+            <a href="index.html#features">Features</a>
+            <a href="documentation.html">Docs</a>
+            <a href="about.html">About</a>
+            <a href="roadmap.html" class="active">Roadmap</a>
+            <a href="changelog.html">Changelog</a>
+            <a href="press.html">Press Kit</a>
+        </nav>
+        <div class="nav-actions">
+            <a href="https://github.com/cortex/cortex" class="btn btn-outline">GitHub ☆</a>
+            <a href="https://github.com/cortex/cortex/releases" class="btn">Download</a>
+        </div>
+    </header>
+
+    <div class="container text-center mb-8">
+        <h1>Product Roadmap</h1>
+        <p style="color: #888; max-width: 600px; margin: 0 auto;">Cortex is built completely in the open. Here is where we've been, and the massive vision of where we are going.</p>
+    </div>
+
+    <div class="roadmap-container">
+        
+        <div class="milestone completed">
+            <div class="milestone-content">
+                <h3>V2.0 Core Architecture</h3>
+                <span class="tag tag-green mb-2">Completed</span>
+                <p>Establishing the ultimate offline intelligence platform.</p>
+                <ul>
+                    <li>Tauri + Rust + React stack migration</li>
+                    <li>AES-GCM-256 Vault Encryption</li>
+                    <li>Hybrid RAG Vector Semantic Search</li>
+                    <li>Offline Ollama Llama-3 Inferencing</li>
+                    <li>3D Knowledge Graph Visualization</li>
+                </ul>
+            </div>
+        </div>
+
+        <div class="milestone inprogress">
+            <div class="milestone-content">
+                <h3>V2.1 Open Ecosystem</h3>
+                <span class="tag tag-amber mb-2">In Progress</span>
+                <p>Opening the platform for community extension and collaborative networking.</p>
+                <ul>
+                    <li>S3 Encrypted Cloud Backup</li>
+                    <li>CRDT WebSocket Collaborative Vaults</li>
+                    <li>React Native Mobile App (QR Sync)</li>
+                    <li>Web Clipper Chrome Extension</li>
+                    <li>Dynamic Plugin API (`window.CortexAPI`)</li>
+                </ul>
+            </div>
+        </div>
+
+        <div class="milestone future">
+            <div class="milestone-content">
+                <h3>V3.0 Sovereign Agentic OS</h3>
+                <span class="tag tag-blue mb-2">Planned (Q4 2026)</span>
+                <p>Transforming Cortex from a productivity tool into an autonomous digital employee.</p>
+                <ul>
+                    <li>Federated Vault Sync (P2P Mesh Network)</li>
+                    <li>Community Plugin Marketplace</li>
+                    <li>AI Phone Call Agent (Twilio Hook)</li>
+                    <li>Local LoRA Fine-Tuning Interface</li>
+                    <li>Voice-to-Vault Audio Processing</li>
+                </ul>
+            </div>
+        </div>
+
+    </div>
+
+    <footer>
+        <div class="footer-col">
+            <a href="index.html" class="logo mb-4"><img src="logo.png" width="28" height="28" style="border-radius:6px;"> Cortex<span>OS</span></a>
+            <p style="font-size: 0.9rem; max-width: 250px;">The open-source, local-first intelligence environment. Built with Rust and React.</p>
+        </div>
+        <div class="footer-col">
+            <h4>Product</h4>
+            <a href="index.html#features">Features</a>
+            <a href="roadmap.html">Roadmap</a>
+            <a href="changelog.html">Changelog</a>
+            <a href="https://github.com/cortex/cortex/releases">Download</a>
+        </div>
+        <div class="footer-col">
+            <h4>Resources</h4>
+            <a href="documentation.html">Documentation</a>
+            <a href="opensource.html">Open Source</a>
+            <a href="press.html">Press Kit</a>
+            <a href="about.html">About Us</a>
+        </div>
+        <div class="footer-col">
+            <h4>Community</h4>
+            <a href="https://github.com/cortex/cortex">GitHub</a>
+            <a href="https://github.com/sponsors/cortex">Sponsor</a>
+            <a href="#">Twitter / X</a>
+            <a href="#">Discord</a>
+        </div>
+    </footer>
+</body>
+</html>
