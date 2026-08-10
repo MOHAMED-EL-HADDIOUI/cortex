@@ -348,7 +348,7 @@ async function getAllMarkdownFiles(dir: string): Promise<string[]> {
       }
     }
   } catch (error) {
-    console.warn(`Failed to list directory ${dir}:`, error)
+    console.warn("Failed to list directory %s:", dir, error)
   }
 
   return files

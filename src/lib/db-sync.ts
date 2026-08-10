@@ -80,7 +80,7 @@ export async function syncCortexPageToDb(
 
     return updated
   } catch (error) {
-    console.error(`Failed to sync page ${relativePath}:`, error)
+    console.error("Failed to sync page %s:", relativePath, error)
     return false
   }
 }
@@ -176,7 +176,7 @@ export async function deletePageFromDb(relativePath: string): Promise<void> {
   try {
     await dbClient.deletePage(relativePath)
   } catch (error) {
-    console.error(`Failed to delete page ${relativePath} from database:`, error)
+    console.error("Failed to delete page %s from database:", relativePath, error)
   }
 }
 

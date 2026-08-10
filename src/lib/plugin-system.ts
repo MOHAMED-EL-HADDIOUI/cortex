@@ -160,7 +160,7 @@ class PluginManager {
       this.loadedPlugins.add(pluginId)
       console.log(`Plugin ${pluginId} loaded successfully`)
     } catch (error) {
-      console.error(`Failed to load plugin ${pluginId}:`, error)
+      console.error("Failed to load plugin %s:", pluginId, error)
       throw error
     }
   }
@@ -188,7 +188,7 @@ class PluginManager {
       this.loadedPlugins.delete(pluginId)
       console.log(`Plugin ${pluginId} unloaded successfully`)
     } catch (error) {
-      console.error(`Failed to unload plugin ${pluginId}:`, error)
+      console.error("Failed to unload plugin %s:", pluginId, error)
       throw error
     }
   }
@@ -279,7 +279,7 @@ class PluginManager {
         try {
           await plugin.onProjectOpen(projectPath)
         } catch (error) {
-          console.error(`Plugin ${plugin.id} failed on project open:`, error)
+          console.error("Plugin %s failed on project open:", plugin.id, error)
         }
       }
     }
@@ -294,7 +294,7 @@ class PluginManager {
         try {
           await plugin.onProjectClose(projectPath)
         } catch (error) {
-          console.error(`Plugin ${plugin.id} failed on project close:`, error)
+          console.error("Plugin %s failed on project close:", plugin.id, error)
         }
       }
     }

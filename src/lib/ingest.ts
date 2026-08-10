@@ -256,7 +256,7 @@ async function writeFileBlocks(projectPath: string, text: string): Promise<strin
       }
       writtenPaths.push(relativePath)
     } catch (err) {
-      console.error(`Failed to write ${fullPath}:`, err)
+      console.error("Failed to write %s:", fullPath, err)
     }
   }
 
@@ -678,7 +678,7 @@ export async function executeIngestWrites(
       }
       writtenPaths.push(fullPath)
     } catch (err) {
-      console.error(`Failed to write ${fullPath}:`, err)
+      console.error("Failed to write %s:", fullPath, err)
     }
   }
 

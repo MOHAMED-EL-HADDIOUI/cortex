@@ -28,9 +28,13 @@ spec:
       labels:
         app: postgres
     spec:
+      securityContext:
+        runAsNonRoot: true
       containers:
       - name: postgres
         image: postgres:16-alpine
+        securityContext:
+          allowPrivilegeEscalation: false
         ports:
         - containerPort: 5432
           name: postgres
@@ -114,9 +118,13 @@ spec:
       labels:
         app: redis
     spec:
+      securityContext:
+        runAsNonRoot: true
       containers:
       - name: redis
         image: redis:7-alpine
+        securityContext:
+          allowPrivilegeEscalation: false
         ports:
         - containerPort: 6379
         command:
@@ -175,9 +183,13 @@ spec:
       labels:
         app: meilisearch
     spec:
+      securityContext:
+        runAsNonRoot: true
       containers:
       - name: meilisearch
         image: getmeili/meilisearch:v1.5
+        securityContext:
+          allowPrivilegeEscalation: false
         ports:
         - containerPort: 7700
         env:
@@ -234,9 +246,13 @@ spec:
       labels:
         app: cortex-api
     spec:
+      securityContext:
+        runAsNonRoot: true
       containers:
       - name: api
         image: cortex/api:latest
+        securityContext:
+          allowPrivilegeEscalation: false
         ports:
         - containerPort: 3000
         env:
@@ -309,9 +325,13 @@ spec:
       labels:
         app: cortex-collaboration
     spec:
+      securityContext:
+        runAsNonRoot: true
       containers:
       - name: collaboration
         image: cortex/collaboration:latest
+        securityContext:
+          allowPrivilegeEscalation: false
         ports:
         - containerPort: 3001
         env:

@@ -95,7 +95,7 @@ export async function advancedSearch(
         })
       }
     } catch (error) {
-      console.warn(`Failed to search file ${filePath}:`, error)
+      console.warn("Failed to search file %s:", filePath, error)
     }
   }
 
@@ -221,6 +221,8 @@ function calculateSearchScore(
 
     if (options.regex) {
       try {
+        // Intentional raw-regex search mode; the pattern is user input on a local desktop app.
+        // nosemgrep: detect-non-literal-regexp
         const regex = new RegExp(searchTerm, options.caseSensitive ? "g" : "gi")
         const matches = text.match(regex)
         if (matches) {
@@ -235,6 +237,8 @@ function calculateSearchScore(
         }
       }
     } else if (options.wholeWord) {
+      // searchTerm is escaped with escapeRegex() first, so the regex contains no metacharacters.
+      // nosemgrep: detect-non-literal-regexp
       const regex = new RegExp(`\\b${escapeRegex(searchTerm)}\\b`, options.caseSensitive ? "g" : "gi")
       const matches = text.match(regex)
       if (matches) {
@@ -242,7 +246,7 @@ function calculateSearchScore(
         matchedTerms++
       }
     } else {
-      const count = (text.match(new RegExp(escapeRegex(searchTerm), "g")) || []).length
+      const count = text.split(searchTerm).length - 1
       if (count > 0) {
         score += count * 10
         matchedTerms++
@@ -334,7 +338,7 @@ async function getAllCortexFiles(dir: string): Promise<string[]> {
       }
     }
   } catch (error) {
-    console.warn(`Failed to list directory ${dir}:`, error)
+    console.warn("Failed to list directory %s:", dir, error)
   }
 
   return files

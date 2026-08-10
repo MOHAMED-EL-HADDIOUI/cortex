@@ -69,7 +69,7 @@ export async function createBackup(
       totalSize += content.length
       fileCount++
     } catch (error) {
-      console.warn(`Failed to backup file ${file.path}:`, error)
+      console.warn("Failed to backup file %s:", file.path, error)
     }
   }
 
@@ -118,7 +118,7 @@ export async function listBackups(projectPath: string): Promise<BackupMetadata[]
           const content = await invoke<string>("read_file", { path: metadataPath })
           backups.push(JSON.parse(content))
         } catch (error) {
-          console.warn(`Failed to read backup metadata for ${entry.name}:`, error)
+          console.warn("Failed to read backup metadata for %s:", entry.name, error)
         }
       }
     }
@@ -182,7 +182,7 @@ export async function restoreBackup(
 
       await invoke("write_file", { path: targetPath, content })
     } catch (error) {
-      console.warn(`Failed to restore file ${file}:`, error)
+      console.warn("Failed to restore file %s:", file, error)
     }
   }
 }
@@ -326,7 +326,7 @@ async function getFilesToBackup(
           files.push({ path: file, size: content.length })
         }
       } catch (error) {
-        console.warn(`Failed to backup ${dir}:`, error)
+        console.warn("Failed to backup %s:", dir, error)
       }
     }
   }
@@ -354,7 +354,7 @@ async function getAllFilesRecursive(dir: string): Promise<string[]> {
       }
     }
   } catch (error) {
-    console.warn(`Failed to list directory ${dir}:`, error)
+    console.warn("Failed to list directory %s:", dir, error)
   }
 
   return files
@@ -375,7 +375,7 @@ async function compressBackup(backupDir: string): Promise<void> {
       const relativePath = file.replace(backupDir + "/", "")
       zip.file(relativePath, new Uint8Array(bytes))
     } catch (err) {
-      console.warn(`Failed to add ${file} to zip:`, err)
+      console.warn("Failed to add %s to zip:", file, err)
     }
   }
 

@@ -93,7 +93,7 @@ export async function streamChat(
 
       // Wait before retrying
       const delay = calculateBackoff(attempt, retryConfig)
-      console.warn(`LLM request failed (attempt ${attempt + 1}/${retryConfig.maxRetries + 1}), retrying in ${Math.round(delay)}ms...`, lastError.message)
+      console.warn("LLM request failed (attempt %s/%s), retrying in %sms...", attempt + 1, retryConfig.maxRetries + 1, Math.round(delay), lastError.message)
       await sleep(delay)
     }
   }

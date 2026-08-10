@@ -138,7 +138,9 @@
       var code = node.firstChild.textContent;
       var fenceChar = options.fence.charAt(0);
       var fenceSize = 3;
-      var fenceInCodeRegex = new RegExp('^' + fenceChar + '{3,}', 'gm');
+      // Escape regex metacharacters in the user-supplied fence character.
+      // nosemgrep: detect-non-literal-regexp
+      var fenceInCodeRegex = new RegExp('^' + fenceChar.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '{3,}', 'gm');
       var match;
       while (match = fenceInCodeRegex.exec(code)) {
         if (match[0].length >= fenceSize) {

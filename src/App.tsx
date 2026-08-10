@@ -86,7 +86,8 @@ function App() {
       details: { projectName: proj.name }
     })
     
-    // Notify local clip server of the current project + all recent projects
+    // Local loopback clip server (127.0.0.1:19827) owned by this app — plain HTTP is intentional.
+    // nosemgrep: react-insecure-request
     fetch("http://127.0.0.1:19827/project", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -99,6 +100,8 @@ function App() {
     // Send all recent projects to clip server for extension project picker
     getRecentProjects().then((recents) => {
       const projects = recents.map((p) => ({ name: p.name, path: p.path }))
+      // Local loopback clip server (127.0.0.1:19827) owned by this app — plain HTTP is intentional.
+      // nosemgrep: react-insecure-request
       fetch("http://127.0.0.1:19827/projects", {
         method: "POST",
         headers: { "Content-Type": "application/json" },

@@ -98,7 +98,7 @@ export function SourcesView() {
         // Pre-process file (extract text from PDF, etc.) for instant preview later
         preprocessFile(destPath).catch(() => {})
       } catch (err) {
-        console.error(`Failed to import ${originalName}:`, err)
+        console.error("Failed to import %s:", originalName, err)
       }
     }
 
@@ -110,7 +110,7 @@ export function SourcesView() {
       for (const destPath of importedPaths) {
         const name = getFileName(destPath)
         autoIngest(pp, destPath, llmConfig).catch((err) =>
-          console.error(`Failed to auto-ingest ${name}:`, err)
+          console.error("Failed to auto-ingest %s:", name, err)
         )
       }
     }
@@ -186,7 +186,7 @@ export function SourcesView() {
           await deleteFile(pagePath)
           actuallyDeleted.push(pagePath)
         } catch (err) {
-          console.error(`Failed to process Cortex page ${pagePath}:`, err)
+          console.error("Failed to process Cortex page %s:", pagePath, err)
         }
       }
 

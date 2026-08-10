@@ -91,7 +91,7 @@ export async function getFileVersions(
         const versionContent = await invoke<string>("read_file", { path: versionPath })
         versions.push(JSON.parse(versionContent))
       } catch (error) {
-        console.warn(`Failed to load version ${versionId}:`, error)
+        console.warn("Failed to load version %s:", versionId, error)
       }
     }
 
@@ -226,7 +226,7 @@ export async function pruneOldVersions(
             await invoke("delete_file", { path: versionPath })
             prunedCount++
           } catch (error) {
-            console.warn(`Failed to delete version ${versionId}:`, error)
+            console.warn("Failed to delete version %s:", versionId, error)
           }
         }
 

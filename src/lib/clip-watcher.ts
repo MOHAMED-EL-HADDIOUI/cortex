@@ -14,6 +14,8 @@ export function startClipWatcher() {
 
   intervalId = setInterval(async () => {
     try {
+      // Local loopback clip server (127.0.0.1:19827) owned by this app — plain HTTP is intentional.
+      // nosemgrep: react-insecure-request
       const res = await fetch("http://127.0.0.1:19827/clips/pending", { method: "GET" })
       const data = await res.json()
 
